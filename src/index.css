@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-surface-muted font-sans text-ink;
+  }
+
+  ::selection {
+    @apply bg-primary/20;
+  }
+}
+
+@layer components {
+  .table-head {
+    @apply px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-ink-muted;
+  }
+
+  .table-cell {
+    @apply px-4 py-3 align-middle text-sm text-ink;
+  }
+}
+
+@layer utilities {
+  .bg-hatched {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      rgb(239 68 68 / 0.85) 0 6px,
+      rgb(254 202 202 / 0.85) 6px 12px
+    );
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+}
+
+input[type='range'].range-primary {
+  accent-color: #e60067;
+}

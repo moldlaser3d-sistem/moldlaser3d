@@ -1,0 +1,160 @@
+import { useEffect, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { ChevronDown, Database, RotateCcw } from 'lucide-react';
+import { NAV_AREAS, type AreaId } from '@/app/navigation';
+import { resetDatabase } from '@/services/database';
+import { cn } from '@/shared/lib/cn';
+import { readStorage, writeStorage } from '@/shared/lib/storage';
+import { ConfirmDialog } from '@/shared/ui/Modal';
+import { BrandMark } from './BrandMark';
+
+const STORAGE_KEY = 'sigmol:sidebar-open-areas';
+
+export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const { pathname } = useLocation();
+  const activeArea = NAV_AREAS.find((a) => a.items.some((i) => pathname.startsWith(i.path)))?.id;
+
+  const [openAreas, setOpenAreas] = useState<AreaId[]>(
+    () => readStorage<AreaId[]>(STORAGE_KEY) ?? ['comercial', 'operacional', 'financeiro', 'estrategico'],
+  );
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  // Garante que a área da rota ativa esteja sempre aberta.
+  useEffect(() => {
+    if (activeArea) {
+      setOpenAreas((prev) => (prev.includes(activeArea) ? prev : [...prev, activeArea]));
+    }
+  }, [activeArea]);
+
+  useEffect(() => writeStorage(STORAGE_KEY, openAreas), [openAreas]);
+
+  const toggle = (id: AreaId) =>
+    setOpenAreas((prev) => (prev.includes(id) ? prev.filter((a) => a !== id) : [...prev, id]));
+
+  return (
+    <div className="flex h-full flex-col bg-ink text-slate-300">
+      <div className="px-5 pb-5 pt-6">
+        <BrandMark />
+      </div>
+
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Navegação principal">
+        {NAV_AREAS.map((area) => {
+          const open = openAreas.includes(area.id);
+          const AreaIcon = area.icon;
+          const activeCount = area.items.filter((i) => i.status === 'ativo').length;
+          return (
+            <div key={area.id} className="pt-2">
+              <button
+                type="button"
+                onClick={() => toggle(area.id)}
+                aria-expanded={open}
+                className={cn(
+                  'group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/5',
+                  activeArea === area.id && 'bg-white/[0.03]',
+                )}
+              >
+                <AreaIcon size={16} className={area.accentClass} />
+                <span className="flex-1 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400 group-hover:text-slate-200">
+                  {area.label}
+                </span>
+                {activeCount === 0 && (
+                  <span className="rounded bg-white/5 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500">
+                    Roadmap
+                  </span>
+                )}
+                <ChevronDown
+                  size={14}
+                  className={cn('text-slate-500 transition-transform', open ? 'rotate-0' : '-rotate-90')}
+                />
+              </button>
+
+              {open && (
+                <ul className="mt-1 space-y-0.5">
+                  {area.items.map((item) => {
+                    const ItemIcon = item.icon;
+                    const planned = item.status === 'planejado';
+                    return (
+                      <li key={item.id}>
+                        <NavLink
+                          to={item.path}
+                          onClick={onNavigate}
+                          className={({ isActive }) =>
+                            cn(
+                              'relative flex items-center gap-3 rounded-lg py-2 pl-4 pr-2.5 text-sm transition-colors',
+                              isActive
+                                ? 'bg-white/10 font-semibold text-white'
+                                : planned
+                                  ? 'text-slate-500 hover:bg-white/5 hover:text-slate-300'
+                                  : 'text-slate-300 hover:bg-white/5 hover:text-white',
+                            )
+                          }
+                        >
+                          {({ isActive }) => (
+                            <>
+                              {isActive && (
+                                <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-primary" aria-hidden />
+                              )}
+                              <ItemIcon size={16} className={cn('shrink-0', isActive && 'text-primary')} />
+                              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                              {planned && (
+                                <span className="shrink-0 rounded-full border border-white/10 px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-slate-500">
+                                  Em breve
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </NavLink>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </nav>
+
+      <div className="border-t border-white/5 px-4 py-3">
+        <div className="flex items-center gap-2 text-[11px] text-slate-500">
+          <Database size={13} className="text-secondary" />
+          <span className="flex-1">Banco local · IndexedDB</span>
+          <button
+            type="button"
+            onClick={() => setConfirmReset(true)}
+            className="flex items-center gap-1 rounded px-1.5 py-1 text-slate-500 hover:bg-white/5 hover:text-slate-200"
+            title="Restaurar dados de exemplo"
+          >
+            <RotateCcw size={12} /> Reset
+          </button>
+        </div>
+        <p className="mt-1 text-[10px] text-slate-600">SIGMOL v0.1 · Módulo Comercial</p>
+      </div>
+
+      <ConfirmDialog
+        open={confirmReset}
+        title="Restaurar dados de exemplo?"
+        message={
+          <>
+            Todos os orçamentos, materiais e configurações salvos <strong>neste navegador</strong> serão apagados e
+            substituídos pelos dados iniciais (4 materiais, parâmetros padrão e 2 orçamentos de exemplo). Esta ação não
+            pode ser desfeita.
+          </>
+        }
+        confirmLabel="Apagar e restaurar"
+        loading={resetting}
+        onClose={() => setConfirmReset(false)}
+        onConfirm={async () => {
+          setResetting(true);
+          await resetDatabase();
+          try {
+            window.localStorage.removeItem('sigmol:simulator-draft');
+          } catch {
+            /* ignora */
+          }
+          window.location.reload();
+        }}
+      />
+    </div>
+  );
+}
