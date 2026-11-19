@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ChevronDown, Database, RotateCcw } from 'lucide-react';
+import { ChevronDown, Database, House, RotateCcw } from 'lucide-react';
 import { NAV_AREAS, type AreaId } from '@/app/navigation';
 import { resetDatabase } from '@/services/database';
 import { cn } from '@/shared/lib/cn';
@@ -39,6 +39,21 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Navegação principal">
+        <NavLink
+          to="/"
+          end
+          onClick={onNavigate}
+          className={({ isActive }) =>
+            cn(
+              'flex items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-sm font-semibold transition-colors',
+              isActive ? 'bg-brand-gradient text-white shadow-lg shadow-primary/20' : 'text-slate-200 hover:bg-white/5',
+            )
+          }
+        >
+          <House size={16} />
+          Início
+        </NavLink>
+
         {NAV_AREAS.map((area) => {
           const open = openAreas.includes(area.id);
           const AreaIcon = area.icon;

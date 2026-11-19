@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { HomePage } from '@/app/HomePage';
 import { CrmPage } from '@/modules/comercial/crm/CrmPage';
 import { PLANNED_COMERCIAL } from '@/modules/comercial/planned';
 import { SimuladorPage } from '@/modules/comercial/simulador/SimuladorPage';
@@ -20,7 +21,7 @@ export function App() {
       <BrowserRouter>
         <Routes>
           <Route element={<AppLayout />}>
-            <Route index element={<Navigate to="/comercial/simulador" replace />} />
+            <Route index element={<HomePage />} />
 
             {/* Área Comercial */}
             <Route path="comercial/simulador" element={<SimuladorPage />} />
@@ -38,7 +39,7 @@ export function App() {
               <Route key={module.id} path={module.path.slice(1)} element={<FutureModulePage module={module} />} />
             ))}
 
-            <Route path="*" element={<Navigate to="/comercial/simulador" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
       </BrowserRouter>
