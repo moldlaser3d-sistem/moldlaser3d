@@ -70,9 +70,7 @@ $servico = Get-ServicoPostgres
 if (-not $servico) {
     $senhaSuper = New-Senha 24
     Write-Aviso "PostgreSQL não encontrado. Instalando o PostgreSQL $($script:VersaoPostgres) (pode levar alguns minutos)..."
-    $override = "--mode unattended --unattendedmodeui minimal --superpassword $senhaSuper --serverport 5432 --disable-components stackbuilder"
-    winget install --id "PostgreSQL.PostgreSQL.$($script:VersaoPostgres)" -e --source winget `
-        --accept-source-agreements --accept-package-agreements --override $override
+    Install-PostgresOficial -SenhaSuper $senhaSuper
     $servico = Get-ServicoPostgres
     if (-not $servico) { throw 'A instalação do PostgreSQL não terminou corretamente. Veja as mensagens acima.' }
     Write-ArquivoUtf8 $arquivoCredenciais @"
@@ -138,6 +136,16 @@ try {
     & $psql -h 127.0.0.1 -p 5432 -U postgres -d sigmol -v ON_ERROR_STOP=1 -q `
         -c "REVOKE ALL ON DATABASE sigmol FROM PUBLIC; GRANT ALL ON DATABASE sigmol TO sigmol; ALTER SCHEMA public OWNER TO sigmol;"
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao ajustar permissões do banco.' }
+
+    # O banco só precisa aceitar conexões deste computador (o SIGMOL roda aqui).
+    $escuta = & $psql -h 127.0.0.1 -p 5432 -U postgres -d postgres -tAc 'SHOW listen_addresses'
+    if ("$escuta".Trim() -ne 'localhost') {
+        & $psql -h 127.0.0.1 -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 -q -c "ALTER SYSTEM SET listen_addresses = 'localhost'"
+        if ($LASTEXITCODE -ne 0) { throw 'Falha ao restringir o PostgreSQL a conexões locais.' }
+        Restart-Service -Name $servico.Name
+        Start-Sleep -Seconds 3
+        Write-Ok 'PostgreSQL aceita conexões apenas deste computador (localhost)'
+    }
 } finally {
     Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
 }

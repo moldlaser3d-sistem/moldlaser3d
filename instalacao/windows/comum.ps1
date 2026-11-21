@@ -7,6 +7,9 @@ $script:TarefaServidor = 'SIGMOL Servidor'
 $script:TarefaBackup = 'SIGMOL Backup diario'
 $script:RegraFirewall = 'SIGMOL (servidor web)'
 $script:VersaoPostgres = '18'
+# Instalador oficial (EnterpriseDB) — mesmo arquivo e hash publicados no catálogo do winget.
+$script:PostgresUrl = 'https://get.enterprisedb.com/postgresql/postgresql-18.7-2-windows-x64.exe'
+$script:PostgresSha256 = '6931c6d04e57c2440bc551365958db91e79b2b041f4f221adc300a8069bb52d2'
 
 function Write-Etapa([string]$Texto) {
     Write-Host ''
@@ -52,10 +55,14 @@ function Write-ArquivoUtf8([string]$Caminho, [string]$Conteudo) {
     [IO.File]::WriteAllText($Caminho, $Conteudo, (New-Object Text.UTF8Encoding($false)))
 }
 
-# Deixa o arquivo legível só por Administradores, SYSTEM e o usuário atual.
+# Deixa o arquivo legível só por Administradores, SYSTEM, o usuário atual e o dono da pasta do projeto
+# (quem roda como Administrador pode ser outra conta, ex.: admin.local).
 function Protect-Arquivo([string]$Caminho) {
-    $usuario = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-    & icacls.exe $Caminho /inheritance:r /grant:r '*S-1-5-32-544:F' '*S-1-5-18:F' "${usuario}:F" | Out-Null
+    $usuarios = @([Security.Principal.WindowsIdentity]::GetCurrent().Name)
+    $dono = (Get-Acl $script:Raiz).Owner
+    if ($dono -and $dono -notmatch 'Administrador|BUILTIN|SYSTEM' -and $usuarios -notcontains $dono) { $usuarios += $dono }
+    $concessoes = @('*S-1-5-32-544:F', '*S-1-5-18:F') + ($usuarios | ForEach-Object { "${_}:F" })
+    & icacls.exe $Caminho /inheritance:r /grant:r @concessoes | Out-Null
 }
 
 function Find-PostgresBin {
@@ -63,6 +70,37 @@ function Find-PostgresBin {
         Sort-Object { [int]($_.Directory.Parent.Name -replace '\D', '') } -Descending
     if ($candidatos) { return $candidatos[0].Directory.FullName }
     return $null
+}
+
+# Baixa o instalador oficial do PostgreSQL, confere hash e assinatura digital e instala em modo silencioso
+# (servidor + ferramentas de linha de comando + pgAdmin 4).
+function Install-PostgresOficial([string]$SenhaSuper) {
+    $destino = Join-Path $env:TEMP (Split-Path $script:PostgresUrl -Leaf)
+    $valido = (Test-Path $destino) -and ((Get-FileHash $destino -Algorithm SHA256).Hash -eq $script:PostgresSha256)
+    if (-not $valido) {
+        Write-Host "    Baixando $($script:PostgresUrl) (~350 MB)..."
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $anterior = $ProgressPreference
+        $ProgressPreference = 'SilentlyContinue'   # a barra de progresso deixa o download muito lento no PS 5.1
+        try { Invoke-WebRequest -Uri $script:PostgresUrl -OutFile $destino -UseBasicParsing }
+        finally { $ProgressPreference = $anterior }
+    }
+    $hash = (Get-FileHash $destino -Algorithm SHA256).Hash
+    if ($hash -ne $script:PostgresSha256) {
+        Remove-Item $destino -Force -ErrorAction SilentlyContinue
+        throw "O arquivo baixado não confere com o hash oficial (SHA-256 $hash). Instalação cancelada."
+    }
+    $assinatura = Get-AuthenticodeSignature $destino
+    if ($assinatura.Status -ne 'Valid' -or $assinatura.SignerCertificate.Subject -notmatch 'EnterpriseDB') {
+        throw "Assinatura digital do instalador inválida ($($assinatura.Status)). Instalação cancelada."
+    }
+    Write-Ok 'Instalador oficial verificado (hash e assinatura EnterpriseDB)'
+
+    Write-Host '    Instalando (5 a 10 minutos, sem janelas)...'
+    $argumentos = @('--mode', 'unattended', '--unattendedmodeui', 'none', '--superpassword', $SenhaSuper,
+        '--serverport', '5432', '--disable-components', 'stackbuilder')
+    $proc = Start-Process -FilePath $destino -ArgumentList $argumentos -Wait -PassThru
+    if ($proc.ExitCode -ne 0) { throw "O instalador do PostgreSQL terminou com código $($proc.ExitCode)." }
 }
 
 function Get-ServicoPostgres {
