@@ -1,5 +1,5 @@
 /**
- * Integração WhatsApp (wa.me) — geração de mensagem comercial e link.
+ * Integração WhatsApp (api.whatsapp.com) — geração de mensagem comercial e link.
  * Mensagem voltada ao CLIENTE: não expõe custos internos, markup ou lucro.
  */
 import { formatBRL } from '@/domain/money';
@@ -62,11 +62,14 @@ export function toWhatsAppNumber(phone: string): string {
   return `55${digits}`;
 }
 
-/** https://wa.me/55{telefone}?text={mensagem_codificada} */
+/**
+ * https://api.whatsapp.com/send?phone=55{telefone}&text={mensagem_codificada}
+ * Não usar wa.me: o redirecionamento dele troca emojis por "�" (%EF%BF%BD).
+ */
 export function buildWhatsAppUrl(phone: string, message: string): string {
   const number = toWhatsAppNumber(phone);
-  const base = number ? `https://wa.me/${number}` : 'https://wa.me/';
-  return `${base}?text=${encodeURIComponent(message)}`;
+  const phoneParam = number ? `phone=${number}&` : '';
+  return `https://api.whatsapp.com/send?${phoneParam}text=${encodeURIComponent(message)}`;
 }
 
 /** Copia texto para a área de transferência (com fallback para navegadores antigos). */

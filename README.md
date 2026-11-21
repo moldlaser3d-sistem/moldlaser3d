@@ -156,7 +156,7 @@ src/
 │   │   ├── index.ts                ← ponto único de acesso aos repositórios
 │   │   └── hooks.ts                ← useMaterials / useSettings / useQuotes (recarregam sozinhos)
 │   ├── quotes/quoteService.ts      ← salvar com snapshot, duplicar, mudar status
-│   └── whatsapp/whatsappService.ts ← mensagem comercial, link wa.me, copiar texto
+│   └── whatsapp/whatsappService.ts ← mensagem comercial, link api.whatsapp.com, copiar texto
 ├── modules/                        ← espelha as 4 áreas
 │   ├── comercial/   simulador/ · crm/ · planned.ts (Clientes)
 │   ├── operacional/ materiais/ · maquina/ · planned.ts (Fila de Produção, Estoque)
