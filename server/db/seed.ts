@@ -1,8 +1,11 @@
-import type { Transaction } from 'dexie';
-import { DEFAULT_FINANCIAL_SETTINGS, DEFAULT_MACHINE_SETTINGS } from '@/domain/defaults';
-import { calculatePricing } from '@/domain/pricingEngine';
-import { formatQuoteCode } from '@/domain/quoteStatus';
-import type { Material, PricingInput, Quote, QuoteStatus, SystemSettings } from '@/domain/types';
+/**
+ * Dados iniciais do SIGMOL, gravados no PostgreSQL na primeira inicialização
+ * (ver `seedDatabase` em ./repositories.ts).
+ */
+import { DEFAULT_FINANCIAL_SETTINGS, DEFAULT_MACHINE_SETTINGS } from '../../src/domain/defaults';
+import { calculatePricing } from '../../src/domain/pricingEngine';
+import { formatQuoteCode } from '../../src/domain/quoteStatus';
+import type { Material, PricingInput, Quote, QuoteStatus, SystemSettings } from '../../src/domain/types';
 
 const daysAgo = (days: number, hour = 10) => {
   const d = new Date();
@@ -174,13 +177,4 @@ export function buildSeedQuotes(): Quote[] {
       updatedAt: spec.history[spec.history.length - 1].at,
     };
   });
-}
-
-/** Executado pelo Dexie apenas quando o banco é criado pela primeira vez. */
-export function populateSeed(tx: Transaction): void {
-  const quotes = buildSeedQuotes();
-  tx.table('materials').bulkAdd(SEED_MATERIALS);
-  tx.table('settings').add(SEED_SETTINGS);
-  tx.table('quotes').bulkAdd(quotes);
-  tx.table('meta').add({ key: 'quoteSequence', value: quotes.length });
 }

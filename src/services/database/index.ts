@@ -1,13 +1,13 @@
 /**
  * Ponto único de troca da infraestrutura de dados.
  *
- * Hoje: Dexie/IndexedDB (roda 100% no navegador).
- * Amanhã: `createHttpRepositories(apiBaseUrl)` com as mesmas interfaces.
+ * Os dados ficam no PostgreSQL, acessado pelo servidor SIGMOL (pasta `server/`)
+ * através da API REST em `/api`. As telas só enxergam as interfaces de ./contracts.
  */
-import { createDexieRepositories } from './dexie/dexieRepositories';
-import { db } from './db';
+import { createHttpRepositories } from './http/httpRepositories';
 
-export const repositories = createDexieRepositories(db);
+export const repositories = createHttpRepositories();
 
 export type * from './contracts';
-export { resetDatabase } from './db';
+export { getServerHealth, resetDatabase, type ServerHealth } from './http/httpRepositories';
+export { ApiError, connection } from './http/apiClient';

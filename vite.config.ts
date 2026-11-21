@@ -11,6 +11,10 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // Em desenvolvimento, a API roda em separado (npm run dev:server).
+    proxy: {
+      '/api': { target: process.env.SIGMOL_API_URL ?? 'http://127.0.0.1:3210', changeOrigin: true },
+    },
   },
   build: {
     // O chunk da cena 3D (three.js) é carregado sob demanda; o aviso padrão de 500 kB não se aplica.

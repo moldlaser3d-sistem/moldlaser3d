@@ -1,10 +1,8 @@
 /**
  * Contratos (interfaces) da camada de persistência.
  *
- * A UI e os serviços dependem APENAS destas interfaces. Hoje a implementação é
- * Dexie/IndexedDB (./dexie). Para migrar para um backend REST/GraphQL
- * (Node.js + PostgreSQL), basta criar implementações HTTP destas mesmas
- * interfaces e trocá-las em ./index.ts — nenhuma tela precisa mudar.
+ * A UI e os serviços dependem APENAS destas interfaces. No navegador a
+ * implementação é HTTP (./http); no servidor é PostgreSQL (server/db/repositories.ts).
  */
 
 import type {

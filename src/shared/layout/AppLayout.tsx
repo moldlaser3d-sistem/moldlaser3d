@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { Menu, WifiOff, X } from 'lucide-react';
 import { findNavByPath } from '@/app/navigation';
+import { connection } from '@/services/database';
 import { cn } from '@/shared/lib/cn';
 import { BrandMark } from './BrandMark';
 import { Sidebar } from './Sidebar';
@@ -10,6 +11,9 @@ export function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { pathname } = useLocation();
   const current = findNavByPath(pathname);
+
+  const [online, setOnline] = useState(connection.online);
+  useEffect(() => connection.subscribe(setOnline), []);
 
   const pageLabel = current?.item.label;
   useEffect(() => {
@@ -67,6 +71,15 @@ export function AppLayout() {
       </div>
 
       <main className="lg:pl-72">
+        {!online && (
+          <div
+            role="alert"
+            className="sticky top-14 z-20 flex items-center gap-2 bg-amber-500 px-4 py-2 text-sm font-semibold text-ink lg:top-0"
+          >
+            <WifiOff size={16} />
+            Sem conexão com o servidor SIGMOL. Tentando reconectar… Alterações feitas agora não serão salvas.
+          </div>
+        )}
         <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <Outlet />
         </div>

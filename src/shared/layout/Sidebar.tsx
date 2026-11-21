@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { ChevronDown, Database, House, RotateCcw } from 'lucide-react';
 import { NAV_AREAS, type AreaId } from '@/app/navigation';
-import { resetDatabase } from '@/services/database';
+import { getServerHealth, resetDatabase } from '@/services/database';
 import { cn } from '@/shared/lib/cn';
 import { readStorage, writeStorage } from '@/shared/lib/storage';
 import { ConfirmDialog } from '@/shared/ui/Modal';
@@ -19,6 +19,14 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   );
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [resetEnabled, setResetEnabled] = useState(false);
+
+  useEffect(() => {
+    getServerHealth().then(
+      (h) => setResetEnabled(h.resetEnabled),
+      () => setResetEnabled(false),
+    );
+  }, []);
 
   // Garante que a área da rota ativa esteja sempre aberta.
   useEffect(() => {
@@ -108,7 +116,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                           {({ isActive }) => (
                             <>
                               {isActive && (
-                                <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-primary" aria-hidden />
+                                <span
+                                  className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-primary"
+                                  aria-hidden
+                                />
                               )}
                               <ItemIcon size={16} className={cn('shrink-0', isActive && 'text-primary')} />
                               <span className="min-w-0 flex-1 truncate">{item.label}</span>
@@ -133,15 +144,17 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <div className="border-t border-white/5 px-4 py-3">
         <div className="flex items-center gap-2 text-[11px] text-slate-500">
           <Database size={13} className="text-secondary" />
-          <span className="flex-1">Banco local · IndexedDB</span>
-          <button
-            type="button"
-            onClick={() => setConfirmReset(true)}
-            className="flex items-center gap-1 rounded px-1.5 py-1 text-slate-500 hover:bg-white/5 hover:text-slate-200"
-            title="Restaurar dados de exemplo"
-          >
-            <RotateCcw size={12} /> Reset
-          </button>
+          <span className="flex-1">Banco PostgreSQL · servidor</span>
+          {resetEnabled && (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              className="flex items-center gap-1 rounded px-1.5 py-1 text-slate-500 hover:bg-white/5 hover:text-slate-200"
+              title="Restaurar dados de exemplo"
+            >
+              <RotateCcw size={12} /> Reset
+            </button>
+          )}
         </div>
         <p className="mt-1 text-[10px] text-slate-600">SIGMOL v0.1 · Módulo Comercial</p>
       </div>
@@ -151,9 +164,9 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         title="Restaurar dados de exemplo?"
         message={
           <>
-            Todos os orçamentos, materiais e configurações salvos <strong>neste navegador</strong> serão apagados e
-            substituídos pelos dados iniciais (4 materiais, parâmetros padrão e 2 orçamentos de exemplo). Esta ação não
-            pode ser desfeita.
+            Todos os orçamentos, materiais e configurações salvos <strong>no banco de dados do servidor</strong> (em
+            todos os computadores) serão apagados e substituídos pelos dados iniciais (4 materiais, parâmetros padrão e
+            2 orçamentos de exemplo). Esta ação não pode ser desfeita.
           </>
         }
         confirmLabel="Apagar e restaurar"
@@ -161,7 +174,13 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         onClose={() => setConfirmReset(false)}
         onConfirm={async () => {
           setResetting(true);
-          await resetDatabase();
+          try {
+            await resetDatabase();
+          } catch (err) {
+            setResetting(false);
+            window.alert(err instanceof Error ? err.message : 'Falha ao restaurar os dados.');
+            return;
+          }
           try {
             window.localStorage.removeItem('sigmol:simulator-draft');
           } catch {

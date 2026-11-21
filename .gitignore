@@ -3,3 +3,9 @@ dist
 *.local
 .vite
 .DS_Store
+dist-server
+.env
+.pgdata-dev
+logs
+backups
+credenciais-*.txt

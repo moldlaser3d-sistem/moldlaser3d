@@ -1,7 +1,7 @@
 /**
  * SIGMOL — Tipos de domínio.
  *
- * Este arquivo NÃO depende de React, Dexie ou qualquer detalhe de infraestrutura.
+ * Este arquivo NÃO depende de React, banco de dados ou qualquer detalhe de infraestrutura.
  * Tudo aqui é serializável em JSON, para que os mesmos contratos possam trafegar
  * por uma API REST/GraphQL ou vir do futuro software de desenho (estilo LightBurn).
  */

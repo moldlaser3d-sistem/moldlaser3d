@@ -7,28 +7,101 @@ Comercial, Operacional, Financeira e Estratégica.
 (Matéria-Prima & Chapas, Parâmetros da Máquina, Regras de Markup & Impostos). Os demais módulos aparecem na navegação
 como **Módulo Planejado**, cada um com uma página que mostra o que ele vai fazer e de quais dados atuais vai se alimentar.
 
-## Como rodar
+## Instalação no computador da empresa (produção)
 
-Requer Node.js 20 ou superior.
+O SIGMOL é composto por **PostgreSQL** (banco de dados) e pelo **servidor SIGMOL** (Node.js), que entrega as telas e a
+API no mesmo endereço. Os dois iniciam sozinhos quando o Windows liga, antes mesmo de alguém fazer login.
+
+1. Copie a pasta do projeto para o computador que vai ser o servidor.
+2. Clique duas vezes em `instalacao\windows\Instalar SIGMOL.cmd` e confirme o aviso de Administrador.
+   Para outros computadores da rede acessarem, use `Instalar SIGMOL (rede).cmd`.
+3. Ao final, o navegador abre em **http://localhost:3210** e um atalho **SIGMOL** é criado na Área de Trabalho.
+
+O instalador (`instalacao/windows/instalar.ps1`) faz, nesta ordem:
+
+| Etapa | O que acontece |
+| --- | --- |
+| Node.js | Verifica (≥ 20.12); se faltar, instala a versão LTS pelo `winget` |
+| PostgreSQL 18 | Se não houver PostgreSQL, instala pelo `winget` com senha forte gerada para o superusuário `postgres` |
+| Serviço do banco | Deixa o serviço do PostgreSQL com inicialização **Automática** |
+| Banco e usuário | Cria o banco `sigmol` (UTF-8) e o usuário `sigmol`, dono do banco, com senha gerada |
+| Configuração | Grava `.env` na raiz (acesso só para Administradores) |
+| Compilação | `npm ci` + `npm run build` |
+| Inicialização automática | Tarefa agendada **SIGMOL Servidor** (ao ligar o PC, conta SYSTEM, reinicia sozinha se cair) |
+| Backup | Tarefa agendada **SIGMOL Backup diario** (12:30 e 23:00), guarda os 60 últimos em `backups\` |
+| Rede (opcional) | Regra no Firewall para a porta 3210 (redes Privadas/Domínio) |
+
+O script pode ser executado de novo sem perder dados (ex.: para liberar a rede depois). Parâmetros:
+`-LiberarRede`, `-Porta 3210`, `-AbrirNoLogon` (abre o navegador ao entrar no Windows), `-DadosExemplo`.
+
+### Dados do banco
+
+| Item | Valor |
+| --- | --- |
+| SGBD | PostgreSQL 18 |
+| Servidor / porta | `127.0.0.1` / `5432` (aceita só conexões locais) |
+| Banco | `sigmol` |
+| Usuário do sistema | `sigmol`, com senha em `.env` → `DATABASE_URL` |
+| Superusuário | `postgres`, com senha em `credenciais-postgres.txt` (guarde num cofre de senhas) |
+| Ferramenta visual | pgAdmin 4 (instalado junto com o PostgreSQL) |
+
+**Tabelas:** `materials`, `settings`, `quotes`, `quote_status_history`, `app_meta` e `schema_migrations`
+(controle de versão do esquema), mais a sequência `quote_number_seq` (numeração ORC-001…). O esquema fica em
+`server/db/migrations.ts` e é aplicado automaticamente quando o servidor inicia. Para mudar o banco no futuro,
+**acrescente** uma migração nova; nunca edite uma já aplicada.
+
+### Manutenção
+
+- **Atualizar após mudar o código:** `instalacao\windows\Atualizar SIGMOL.cmd` (faz backup, recompila e reinicia).
+- **Backup manual:** `powershell -ExecutionPolicy Bypass -File instalacao\windows\backup.ps1`.
+- **Restaurar um backup** (substitui os dados atuais):
+  `pg_restore --clean --if-exists --no-owner --role=sigmol -d "<DATABASE_URL>" backups\arquivo.dump`.
+- **Logs:** pasta `logs\` (um arquivo por dia, 30 dias).
+- **Remover a inicialização automática:** `instalacao\windows\desinstalar.ps1` (não apaga o banco).
+
+> Copie a pasta `backups\` para fora do computador (pendrive, nuvem ou outro PC) com frequência. Um backup na
+> mesma máquina não protege contra defeito no disco.
+
+## Desenvolvimento
+
+Requer Node.js 20.12 ou superior.
 
 ```powershell
 npm install
-npm run dev        # http://localhost:5173
-npm test           # testes do motor de cálculo (Vitest)
-npm run build      # type-check (tsc) + build de produção
+npm run dev:embutido   # terminal 1: PostgreSQL embutido (PGlite) + API em :3210, sem instalar nada
+npm run dev            # terminal 2: telas em http://localhost:5173 (o Vite repassa /api para :3210)
+npm test               # motor de cálculo + API contra PostgreSQL (Vitest)
+npm run build          # type-check + build das telas (dist) e do servidor (dist-server)
 ```
 
-Os dados ficam no navegador (IndexedDB, via Dexie). Na primeira execução o banco é populado com 4 materiais,
-parâmetros padrão e 2 orçamentos de exemplo. O botão **Reset**, no rodapé da sidebar, apaga tudo e recria esses dados.
+Com o PostgreSQL de verdade instalado, use `npm run dev:server` no lugar de `dev:embutido`. Ele lê o `DATABASE_URL`
+do `.env` (modelo em `.env.example`). O banco embutido serve só para desenvolvimento: os dados ficam em
+`.pgdata-dev\` (apague a pasta para recomeçar) e podem corromper se o processo for morto à força.
+
+Na primeira inicialização o banco recebe 4 materiais e os parâmetros padrão. Em desenvolvimento entram também 2
+orçamentos de exemplo. O botão **Reset**, no rodapé da sidebar, só aparece quando `SIGMOL_PERMITIR_RESET=true`
+(desligado em produção).
 
 ## Stack
 
 React 19 + Vite + TypeScript (strict) · Tailwind CSS 3 (paleta da marca em `tailwind.config.js`) · Lucide Icons ·
-Dexie.js (IndexedDB) · react-three-fiber + drei (visualização 3D, carregada sob demanda) · Vitest.
+react-three-fiber + drei (visualização 3D, carregada sob demanda) · Vitest.
+**Servidor:** Node.js + Express 5 · PostgreSQL 18 (driver `pg`) · avisos em tempo real por Server-Sent Events.
 
 ## Arquitetura
 
 ```
+server/                             ← servidor Node.js (API REST + entrega das telas)
+├── main.ts                         ← inicialização: espera o banco, migra, faz o seed e sobe o HTTP
+├── config.ts · logger.ts           ← .env e logs diários
+├── db/
+│   ├── migrations.ts               ← ESQUEMA DO BANCO (migrações versionadas)
+│   ├── repositories.ts             ← implementação PostgreSQL dos contratos
+│   ├── seed.ts                     ← dados iniciais
+│   └── pool.ts · migrate.ts
+├── http/app.ts · events.ts         ← rotas /api/* e avisos em tempo real (/api/events)
+└── api.test.ts                     ← testes da API contra PostgreSQL
+instalacao/windows/                 ← instalar, atualizar, backup e desinstalar (PowerShell)
 src/
 ├── domain/                         ← regras de negócio PURAS (sem React, sem banco)
 │   ├── types.ts                    ← contratos serializáveis (Material, PricingInput, PricingResult, Quote…)
@@ -39,10 +112,9 @@ src/
 ├── services/
 │   ├── database/
 │   │   ├── contracts.ts            ← interfaces dos repositórios (o que a UI enxerga)
-│   │   ├── dexie/dexieRepositories.ts ← implementação IndexedDB
-│   │   ├── db.ts · seed.ts         ← esquema e dados iniciais
-│   │   ├── index.ts                ← PONTO ÚNICO DE TROCA (Dexie hoje, REST amanhã)
-│   │   └── hooks.ts                ← useMaterials / useSettings / useQuotes (reativos)
+│   │   ├── http/                   ← cliente da API + implementação HTTP dos contratos
+│   │   ├── index.ts                ← ponto único de acesso aos repositórios
+│   │   └── hooks.ts                ← useMaterials / useSettings / useQuotes (recarregam sozinhos)
 │   ├── quotes/quoteService.ts      ← salvar com snapshot, duplicar, mudar status
 │   └── whatsapp/whatsappService.ts ← mensagem comercial, link wa.me, copiar texto
 ├── modules/                        ← espelha as 4 áreas
@@ -55,7 +127,8 @@ src/
 ```
 
 **Regras de dependência:** `domain` não importa nada de fora. `services` importa `domain`. As telas (`modules`)
-usam `services` e `domain`, nunca o Dexie diretamente.
+usam `services` e `domain`, nunca a API ou o banco diretamente. O servidor reaproveita `domain` e os mesmos
+contratos de `services/database/contracts.ts`.
 
 ## Motor de cálculo (`src/domain/pricingEngine.ts`)
 
@@ -115,12 +188,5 @@ if (parsed.ok) {
 - O tempo pode vir em `machineTimeSeconds` ou no formato que o LightBurn exibe (`"HH:MM:SS"`).
 
 Esse fluxo já funciona hoje pelo botão **Importar JSON** do simulador. **Exportar JSON** gera o mesmo contrato a partir
-da simulação atual. Quando houver backend, basta expor `POST /api/jobs/price` chamando essas duas funções, sem nenhuma
-mudança no motor.
-
-## Migração para backend (Node.js + PostgreSQL)
-
-1. Criar `services/database/http/httpRepositories.ts` implementando `Repositories` (de `contracts.ts`).
-2. Trocar a exportação em `services/database/index.ts`.
-3. Reimplementar `hooks.ts` com React Query/SWR, mantendo as assinaturas.
-4. Mover `domain/` para um pacote compartilhado, para que front e back usem o mesmo motor.
+da simulação atual. Para receber o job direto do software, basta criar `POST /api/jobs/price` no servidor chamando essas duas funções,
+sem nenhuma mudança no motor.
