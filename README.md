@@ -45,10 +45,50 @@ O script pode ser executado de novo sem perder dados (ex.: para liberar a rede d
 | Superusuário | `postgres`, com senha em `credenciais-postgres.txt` (guarde num cofre de senhas) |
 | Ferramenta visual | pgAdmin 4 (instalado junto com o PostgreSQL) |
 
-**Tabelas:** `materials`, `settings`, `quotes`, `quote_status_history`, `app_meta` e `schema_migrations`
+**Tabelas:** `materials`, `settings`, `quotes`, `quote_status_history`, `app_meta`, `users`, `user_sessions`,
+`password_resets`, `audit_log` e `schema_migrations`
 (controle de versão do esquema), mais a sequência `quote_number_seq` (numeração ORC-001…). O esquema fica em
 `server/db/migrations.ts` e é aplicado automaticamente quando o servidor inicia. Para mudar o banco no futuro,
 **acrescente** uma migração nova; nunca edite uma já aplicada.
+
+### Usuários, acesso e auditoria
+
+Ninguém usa o SIGMOL sem login. Na primeira inicialização após a atualização, o servidor cria:
+
+| Usuário | Função | Recuperação já cadastrada |
+| --- | --- | --- |
+| `claudio.sousa` | Administrador | e-mail e WhatsApp |
+| `talles.tavares` | Usuário padrão | — (cadastra no 1º acesso) |
+| `vanessa.lima` | Usuário padrão | — (cadastra no 1º acesso) |
+
+A senha inicial de todos é `12345678`. No primeiro acesso o sistema **obriga** a trocar a senha e a informar pelo
+menos um contato de recuperação (e-mail ou celular com WhatsApp). O administrador cria novos usuários, promove ou
+rebaixa administradores, desativa contas, desbloqueia e redefine senhas em **Administração → Usuários e acessos**.
+
+**Proteções:**
+- Senhas guardadas só como hash scrypt; regras mínimas (8+ caracteres, letras e números, sem o nome do usuário,
+  sem senhas óbvias).
+- 5 senhas erradas seguidas bloqueiam a conta por 15 min (o bloqueio dobra a cada reincidência, até 24 h), e há
+  limite de tentativas por computador.
+- Sessão em cookie `HttpOnly`/`SameSite=Strict`, que expira após 4 h sem uso ou 12 h após o login. Trocar a senha,
+  desativar a conta ou mudar a função derruba as sessões abertas.
+- Proteção contra requisições forjadas (CSRF), cabeçalhos de segurança (CSP, anti-iframe) e mensagens de erro que
+  não revelam se um usuário existe.
+- O sistema precisa ter sempre pelo menos um administrador ativo; ninguém consegue tirar o próprio acesso de
+  administrador.
+
+**Auditoria** (**Administração → Auditoria**): logins (inclusive os que falharam), trocas de senha, alterações em
+usuários, orçamentos, materiais e configurações, com usuário, data/hora e IP. A tabela `audit_log` é
+somente-inclusão: o próprio PostgreSQL recusa alterar ou apagar registros.
+
+**Recuperação de senha por e-mail ou WhatsApp:** fica desligada até ser configurada no `.env` (exemplos comentados
+no próprio arquivo e em `.env.example`). Para o Gmail, crie uma *senha de app* na conta Google que vai enviar os
+e-mails. Para o WhatsApp, é preciso uma conta na API oficial WhatsApp Cloud (Meta) com um modelo de mensagem da
+categoria *Autenticação* aprovado. Reinicie o SIGMOL depois de editar o `.env`. Enquanto não houver canal
+configurado, quem esquecer a senha pede ao administrador para redefini-la.
+
+> Na rede local o SIGMOL roda em HTTP, então a senha trafega sem criptografia dentro da rede da empresa. Não exponha
+> o SIGMOL na internet sem antes colocar HTTPS na frente dele.
 
 ### Manutenção
 

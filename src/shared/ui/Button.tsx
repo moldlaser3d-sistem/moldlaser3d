@@ -50,7 +50,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-lg font-semibold transition-colors',
+        'inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-lg font-semibold transition-colors',
         'focus:outline-none focus-visible:ring-4 disabled:cursor-not-allowed disabled:opacity-50',
         variants[variant],
         sizes[size],

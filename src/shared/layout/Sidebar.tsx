@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ChevronDown, Database, House, RotateCcw } from 'lucide-react';
+import { ChevronDown, Database, History, House, LogOut, RotateCcw, ShieldCheck, UserRound, Users } from 'lucide-react';
+import { useAuth, useCurrentUser } from '@/app/auth/AuthProvider';
 import { NAV_AREAS, type AreaId } from '@/app/navigation';
+import { ROLE_LABEL } from '@/domain/auth';
 import { getServerHealth, resetDatabase } from '@/services/database';
 import { cn } from '@/shared/lib/cn';
 import { readStorage, writeStorage } from '@/shared/lib/storage';
@@ -10,8 +12,16 @@ import { BrandMark } from './BrandMark';
 
 const STORAGE_KEY = 'sigmol:sidebar-open-areas';
 
+const ADMIN_LINKS = [
+  { to: '/admin/usuarios', label: 'Usuários e acessos', icon: Users },
+  { to: '/admin/auditoria', label: 'Auditoria', icon: History },
+];
+
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { pathname } = useLocation();
+  const user = useCurrentUser();
+  const { logout } = useAuth();
+  const isAdmin = user.role === 'admin';
   const activeArea = NAV_AREAS.find((a) => a.items.some((i) => pathname.startsWith(i.path)))?.id;
 
   const [openAreas, setOpenAreas] = useState<AreaId[]>(
@@ -139,13 +149,71 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             </div>
           );
         })}
+
+        {isAdmin && (
+          <div className="pt-2">
+            <p className="flex items-center gap-2.5 px-2.5 py-2 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">
+              <ShieldCheck size={16} className="text-primary" /> Administração
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {ADMIN_LINKS.map(({ to, label, icon: Icon }) => (
+                <li key={to}>
+                  <NavLink
+                    to={to}
+                    onClick={onNavigate}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex items-center gap-3 rounded-lg py-2 pl-4 pr-2.5 text-sm transition-colors',
+                        isActive ? 'bg-white/10 font-semibold text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white',
+                      )
+                    }
+                  >
+                    <Icon size={16} className="shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </nav>
 
-      <div className="border-t border-white/5 px-4 py-3">
+      <div className="border-t border-white/5 px-3 pt-3">
+        <div className="flex items-center gap-2 rounded-xl bg-white/[0.04] p-2">
+          <NavLink
+            to="/conta"
+            onClick={onNavigate}
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1 hover:bg-white/5"
+            title="Minha conta"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-gradient text-sm font-black text-white">
+              {(user.fullName || user.username).slice(0, 1).toUpperCase()}
+            </span>
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-sm font-semibold text-white">{user.fullName || user.username}</span>
+              <span className="flex items-center gap-1 text-[11px] text-slate-400">
+                {isAdmin ? <ShieldCheck size={11} className="text-primary" /> : <UserRound size={11} />}
+                {ROLE_LABEL[user.role]}
+              </span>
+            </span>
+          </NavLink>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"
+            title="Sair do sistema"
+            aria-label="Sair do sistema"
+          >
+            <LogOut size={17} />
+          </button>
+        </div>
+      </div>
+
+      <div className="px-4 py-3">
         <div className="flex items-center gap-2 text-[11px] text-slate-500">
           <Database size={13} className="text-secondary" />
           <span className="flex-1">Banco PostgreSQL · servidor</span>
-          {resetEnabled && (
+          {resetEnabled && isAdmin && (
             <button
               type="button"
               onClick={() => setConfirmReset(true)}

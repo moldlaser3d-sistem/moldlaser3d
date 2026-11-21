@@ -162,6 +162,15 @@ SIGMOL_HOST=$hostServidor
 SIGMOL_PORT=$Porta
 SIGMOL_PERMITIR_RESET=false
 SIGMOL_DADOS_EXEMPLO=$exemplo
+
+# Recuperação de senha (opcional; veja o README). Sem isto, só o administrador redefine senhas.
+# E-mail via Gmail (use uma "senha de app" do Google, não a senha normal da conta):
+#SIGMOL_SMTP_USUARIO=conta@gmail.com
+#SIGMOL_SMTP_SENHA=senha-de-app-de-16-letras
+# WhatsApp via API oficial WhatsApp Cloud (Meta), com modelo de mensagem do tipo Autenticação aprovado:
+#SIGMOL_WHATSAPP_TOKEN=
+#SIGMOL_WHATSAPP_TELEFONE_ID=
+#SIGMOL_WHATSAPP_MODELO=
 "@
 Protect-Arquivo $arquivoEnv
 Write-Ok "$arquivoEnv (acesso restrito a Administradores)"

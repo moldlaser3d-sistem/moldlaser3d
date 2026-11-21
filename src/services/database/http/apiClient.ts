@@ -18,10 +18,27 @@ export class ApiError extends Error {
 
 const BASE = '/api';
 
+/* ------------------------ Sessão expirada (401) ---------------------- */
+
+type UnauthorizedListener = () => void;
+const unauthorizedListeners = new Set<UnauthorizedListener>();
+
+/** Avisado quando o servidor diz que a sessão acabou (expirou ou foi encerrada). */
+export function onUnauthorized(listener: UnauthorizedListener): () => void {
+  unauthorizedListeners.add(listener);
+  return () => unauthorizedListeners.delete(listener);
+}
+
 export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const method = init?.method ?? 'GET';
+  const headers: Record<string, string> = {};
+  if (init?.body !== undefined) headers['Content-Type'] = 'application/json';
+  // Cabeçalho anti-CSRF exigido pelo servidor em toda requisição que altera dados.
+  if (method !== 'GET') headers['X-Sigmol-Requisicao'] = '1';
   const response = await fetch(`${BASE}${path}`, {
-    method: init?.method ?? 'GET',
-    headers: init?.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    method,
+    headers,
+    credentials: 'same-origin',
     body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
   }).catch(() => {
     connection.set(false);
@@ -39,6 +56,10 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
       if (data?.error) message = data.error;
     } catch {
       /* resposta sem JSON */
+    }
+    connection.set(true);
+    if (response.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/recovery')) {
+      for (const l of unauthorizedListeners) l();
     }
     throw new ApiError(message, response.status);
   }
@@ -86,6 +107,15 @@ export const connection = {
 /* ---------------------- Avisos em tempo real (SSE) ------------------ */
 
 let stream: EventSource | null = null;
+let staleTimer: number | null = null;
+
+/** Fecha o canal de avisos (ao sair do sistema). */
+export function closeEventStream(): void {
+  stream?.close();
+  stream = null;
+  if (staleTimer !== null) window.clearInterval(staleTimer);
+  staleTimer = null;
+}
 let wasDisconnected = false;
 let lastBeat = Date.now();
 /** O servidor manda um "ping" a cada 15 s; sem nada por 40 s, a conexão está morta. */
@@ -94,7 +124,7 @@ const STALE_AFTER_MS = 40_000;
 function ensureEventStream(): void {
   if (stream || typeof EventSource === 'undefined') return;
   openStream();
-  window.setInterval(() => {
+  staleTimer = window.setInterval(() => {
     if (Date.now() - lastBeat > STALE_AFTER_MS) {
       wasDisconnected = true;
       connection.set(false);
@@ -126,6 +156,8 @@ function openStream(): void {
     // Resposta de erro (ex.: 502) faz o navegador desistir da conexão: reabrimos nós mesmos.
     const current = stream;
     if (current?.readyState === EventSource.CLOSED) {
+      // Pode ser sessão expirada (401): a checagem abaixo avisa o login, se for o caso.
+      void api('/auth/me').catch(() => undefined);
       window.setTimeout(() => {
         if (stream === current) openStream();
       }, 3000);

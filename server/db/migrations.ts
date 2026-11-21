@@ -93,4 +93,85 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX quote_status_history_quote_idx ON quote_status_history (quote_id, changed_at, id);
     `,
   },
+  {
+    version: 2,
+    name: 'usuarios_sessoes_auditoria',
+    sql: /* sql */ `
+      -- Contas de acesso ao SIGMOL. A senha nunca é gravada: apenas o hash scrypt.
+      CREATE TABLE users (
+        id                    text PRIMARY KEY,
+        username              text NOT NULL UNIQUE CHECK (username ~ '^[a-z0-9]+([._-][a-z0-9]+)*$'),
+        full_name             text NOT NULL DEFAULT '',
+        email                 text,
+        phone                 text,
+        role                  text NOT NULL CHECK (role IN ('admin', 'padrao')),
+        active                boolean NOT NULL DEFAULT true,
+        password_hash         text NOT NULL,
+        must_change_password  boolean NOT NULL DEFAULT true,
+        password_changed_at   timestamptz,
+        failed_attempts       integer NOT NULL DEFAULT 0,
+        locked_until          timestamptz,
+        last_login_at         timestamptz,
+        created_by            text REFERENCES users (id) ON DELETE SET NULL,
+        created_at            timestamptz NOT NULL DEFAULT now(),
+        updated_at            timestamptz NOT NULL DEFAULT now()
+      );
+
+      -- Sessões abertas. Guardamos só o SHA-256 do token do cookie.
+      CREATE TABLE user_sessions (
+        token_hash    text PRIMARY KEY,
+        user_id       text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        created_at    timestamptz NOT NULL DEFAULT now(),
+        last_seen_at  timestamptz NOT NULL DEFAULT now(),
+        expires_at    timestamptz NOT NULL,
+        ip            text,
+        user_agent    text
+      );
+      CREATE INDEX user_sessions_user_idx ON user_sessions (user_id);
+
+      -- Códigos de recuperação de senha (e-mail / WhatsApp). Só o hash do código.
+      CREATE TABLE password_resets (
+        id          bigserial PRIMARY KEY,
+        user_id     text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        channel     text NOT NULL CHECK (channel IN ('email', 'whatsapp')),
+        code_hash   text NOT NULL,
+        attempts    integer NOT NULL DEFAULT 0,
+        created_at  timestamptz NOT NULL DEFAULT now(),
+        expires_at  timestamptz NOT NULL,
+        used_at     timestamptz,
+        ip          text
+      );
+      CREATE INDEX password_resets_user_idx ON password_resets (user_id, created_at DESC);
+
+      -- Trilha de auditoria: quem fez o quê, quando e de onde.
+      CREATE TABLE audit_log (
+        id          bigserial PRIMARY KEY,
+        at          timestamptz NOT NULL DEFAULT now(),
+        user_id     text REFERENCES users (id) ON DELETE SET NULL,
+        username    text,
+        action      text NOT NULL,
+        entity      text,
+        entity_id   text,
+        success     boolean NOT NULL DEFAULT true,
+        details     jsonb,
+        ip          text,
+        user_agent  text
+      );
+      CREATE INDEX audit_log_at_idx ON audit_log (at DESC, id DESC);
+      CREATE INDEX audit_log_user_idx ON audit_log (user_id, at DESC);
+      CREATE INDEX audit_log_action_idx ON audit_log (action, at DESC);
+
+      -- A auditoria é somente-inclusão: o próprio banco recusa alterar ou apagar registros.
+      CREATE OR REPLACE FUNCTION sigmol_audit_append_only() RETURNS trigger
+        LANGUAGE plpgsql AS $fn$
+          BEGIN
+            RAISE EXCEPTION 'audit_log é somente-inclusão (% bloqueado)', TG_OP;
+          END
+        $fn$;
+      CREATE TRIGGER audit_log_no_update BEFORE UPDATE OR DELETE ON audit_log
+        FOR EACH ROW EXECUTE FUNCTION sigmol_audit_append_only();
+      CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON audit_log
+        FOR EACH STATEMENT EXECUTE FUNCTION sigmol_audit_append_only();
+    `,
+  },
 ];

@@ -22,5 +22,7 @@ process.env.DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${PORT}/postg
 process.env.SIGMOL_DB_POOL_MAX = '1';
 process.env.SIGMOL_PERMITIR_RESET ??= 'true';
 process.env.SIGMOL_DADOS_EXEMPLO ??= 'true';
+// Sem e-mail/WhatsApp configurados, o código de recuperação aparece no console.
+process.env.SIGMOL_RECUPERACAO_CONSOLE ??= 'true';
 
 await import('../server/main');

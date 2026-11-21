@@ -13,7 +13,8 @@ export default defineConfig({
     port: 5173,
     // Em desenvolvimento, a API roda em separado (npm run dev:server).
     proxy: {
-      '/api': { target: process.env.SIGMOL_API_URL ?? 'http://127.0.0.1:3210', changeOrigin: true },
+      // changeOrigin desligado: o servidor confere se o Origin bate com o Host (proteção CSRF).
+      '/api': { target: process.env.SIGMOL_API_URL ?? 'http://127.0.0.1:3210', changeOrigin: false },
     },
   },
   build: {

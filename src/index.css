@@ -41,6 +41,227 @@
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Tela de login: logo animado (corte a laser) e fundo                 */
+/* ------------------------------------------------------------------ */
+
+.ml-logo-glow {
+  position: absolute;
+  inset: 12%;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgb(230 0 103 / 0.55), rgb(0 180 216 / 0.25) 55%, transparent 70%);
+  filter: blur(28px);
+  opacity: 0;
+  animation: ml-fade-in 1.2s ease-out 1.4s forwards, ml-glow-pulse 4s ease-in-out 2.6s infinite;
+}
+
+.ml-logo-m {
+  fill: #e60067;
+  fill-opacity: 0;
+  stroke: #ff4fa0;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  filter: drop-shadow(0 0 3px rgb(255 79 160 / 0.9));
+  animation:
+    ml-draw 1.6s cubic-bezier(0.55, 0.1, 0.35, 1) 0.2s forwards,
+    ml-fill 0.7s ease-out 1.6s forwards;
+}
+
+.ml-logo-layer {
+  opacity: 0;
+  transform: translateX(-28px);
+  animation: ml-slide-in 0.8s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+}
+.ml-logo-layer-1 {
+  animation-delay: 1.75s;
+}
+.ml-logo-layer-2 {
+  animation-delay: 1.95s;
+}
+
+.ml-logo-spark {
+  offset-rotate: 0deg;
+  offset-distance: 0%;
+  opacity: 0;
+  animation: ml-trace 1.6s cubic-bezier(0.55, 0.1, 0.35, 1) 0.2s forwards;
+}
+
+.ml-logo-scan {
+  opacity: 0;
+  animation: ml-scan 3.6s ease-in-out 2.8s infinite;
+}
+
+.ml-logo-shine {
+  animation: ml-shine 3.6s ease-in-out 3.4s infinite;
+  transform: translateX(-60px) skewX(-18deg);
+}
+
+.ml-logo-float {
+  animation: ml-float 6s ease-in-out 2.8s infinite;
+}
+
+@keyframes ml-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes ml-fill {
+  to {
+    fill-opacity: 1;
+    stroke-opacity: 0.35;
+  }
+}
+@keyframes ml-slide-in {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ml-trace {
+  0% {
+    offset-distance: 0%;
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+@keyframes ml-scan {
+  0% {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+  12%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(110px);
+    opacity: 0;
+  }
+}
+@keyframes ml-shine {
+  0% {
+    transform: translateX(-60px) skewX(-18deg);
+  }
+  45%,
+  100% {
+    transform: translateX(200px) skewX(-18deg);
+  }
+}
+@keyframes ml-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes ml-fade-in {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ml-glow-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(0.92);
+  }
+}
+
+/* Fundo: manchas de cor que flutuam + grade técnica + feixes diagonais */
+.auth-bg {
+  background-color: #070b16;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+.auth-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: 0.45;
+  animation: auth-drift 18s ease-in-out infinite alternate;
+}
+.auth-beam {
+  position: absolute;
+  height: 1px;
+  width: 45vmax;
+  background: linear-gradient(90deg, transparent, rgb(255 79 160 / 0.9), transparent);
+  transform: rotate(-32deg);
+  opacity: 0;
+  animation: auth-beam 7s linear infinite;
+}
+@keyframes auth-drift {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    transform: translate(6vw, -5vh) scale(1.15);
+  }
+}
+@keyframes auth-beam {
+  0% {
+    transform: translate(-30vw, 30vh) rotate(-32deg);
+    opacity: 0;
+  }
+  10%,
+  60% {
+    opacity: 0.7;
+  }
+  80%,
+  100% {
+    transform: translate(90vw, -60vh) rotate(-32deg);
+    opacity: 0;
+  }
+}
+
+.auth-card-in {
+  animation: auth-card-in 0.7s cubic-bezier(0.2, 0.9, 0.2, 1) 0.3s both;
+}
+@keyframes auth-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ml-logo-glow,
+  .ml-logo-m,
+  .ml-logo-layer,
+  .ml-logo-float,
+  .auth-blob,
+  .auth-card-in {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+  .ml-logo-m {
+    fill-opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  .ml-logo-spark,
+  .ml-logo-scan,
+  .ml-logo-shine,
+  .auth-beam {
+    display: none;
+  }
+}
+
 input[type='range'].range-primary {
   accent-color: #e60067;
 }

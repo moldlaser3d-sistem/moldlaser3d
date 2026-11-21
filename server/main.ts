@@ -5,6 +5,8 @@
  *  3. aplica migrações pendentes e o seed inicial
  *  4. sobe a API + front-end em http://SIGMOL_HOST:SIGMOL_PORT
  */
+import { createNotifier, loadNotifierConfig } from './auth/notifier';
+import { AuthService, seedUsers } from './auth/service';
 import { loadConfig } from './config';
 import { runMigrations } from './db/migrate';
 import { createPool, waitForDatabase } from './db/pool';
@@ -28,10 +30,16 @@ async function main() {
   const applied = await runMigrations(pool);
   log(applied.length ? `migrações aplicadas: ${applied.join(', ')}` : 'esquema do banco atualizado');
   if (await seedIfEmpty(pool, { exampleQuotes: config.exampleQuotes })) log('dados iniciais gravados');
+  if (await seedUsers(pool)) log('usuários iniciais criados (senha inicial 12345678, troca obrigatória no 1º acesso)');
+
+  const notifier = createNotifier(loadNotifierConfig());
+  const channels = notifier.channels();
+  log(channels.length ? `recuperação de senha por: ${channels.join(', ')}` : 'recuperação de senha por e-mail/WhatsApp não configurada');
 
   const hub = new ChangeHub();
   const app = createApp({
     repositories: createPgRepositories(pool),
+    auth: new AuthService(pool, notifier),
     hub,
     staticDir: config.staticDir,
     allowReset: config.allowReset,

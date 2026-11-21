@@ -7,7 +7,10 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { AuditEntry, PublicUser } from '../src/domain/auth';
 import type { Material, Quote, SystemSettings } from '../src/domain/types';
+import { createNotifier, type RecoveryNotifier } from './auth/notifier';
+import { AuthService, seedUsers } from './auth/service';
 import { runMigrations } from './db/migrate';
 import { createPool, type Pool } from './db/pool';
 import { createPgRepositories, resetToSeed, seedIfEmpty } from './db/repositories';
@@ -19,16 +22,39 @@ let socket: PGLiteSocketServer;
 let pool: Pool;
 let server: Server;
 let base: string;
+/** Códigos de recuperação "enviados" (canal falso dos testes). */
+const sentCodes: Array<{ channel: string; to: string; code: string }> = [];
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<{ status: number; data: T }> {
-  const res = await fetch(`${base}/api${path}`, {
-    method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  return { status: res.status, data: (text ? JSON.parse(text) : undefined) as T };
+/** Um "navegador": guarda o cookie de sessão entre as chamadas. */
+function browser() {
+  let cookie = '';
+  return async function call<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    headers: Record<string, string> = { 'X-Sigmol-Requisicao': '1' },
+  ): Promise<{ status: number; data: T; setCookie: string | null }> {
+    const res = await fetch(`${base}/api${path}`, {
+      method,
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(cookie ? { Cookie: cookie } : {}),
+        ...headers,
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const setCookie = res.headers.get('set-cookie');
+    if (setCookie) {
+      const pair = setCookie.split(';')[0];
+      cookie = pair.endsWith('=') ? '' : pair;
+    }
+    const text = await res.text();
+    return { status: res.status, data: (text ? JSON.parse(text) : undefined) as T, setCookie };
+  };
 }
+
+const call = browser();
+const NEW_ADMIN_PASSWORD = 'Laser#Corte2026';
 
 beforeAll(async () => {
   pglite = await PGlite.create();
@@ -37,13 +63,25 @@ beforeAll(async () => {
   await socket.start();
   pool = createPool(`postgres://postgres:postgres@127.0.0.1:${port}/postgres?sslmode=disable`, 1);
 
-  expect(await runMigrations(pool)).toEqual([1]);
+  expect(await runMigrations(pool)).toEqual([1, 2]);
   expect(await runMigrations(pool)).toEqual([]); // idempotente
   expect(await seedIfEmpty(pool, { exampleQuotes: true })).toBe(true);
   expect(await seedIfEmpty(pool, { exampleQuotes: true })).toBe(false); // só na 1ª vez
+  expect(await seedUsers(pool)).toBe(true);
+  expect(await seedUsers(pool)).toBe(false);
+
+  // Sem configuração no .env, nenhum canal de recuperação fica disponível.
+  expect(createNotifier({}).channels()).toEqual([]);
+  const notifier: RecoveryNotifier = {
+    channels: () => ['email', 'whatsapp'],
+    send: async (channel, to, code) => {
+      sentCodes.push({ channel, to, code });
+    },
+  };
 
   const app = createApp({
     repositories: createPgRepositories(pool),
+    auth: new AuthService(pool, notifier),
     hub: new ChangeHub(),
     staticDir: null,
     allowReset: true,
@@ -56,6 +94,25 @@ beforeAll(async () => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  // Primeiro acesso do administrador: entra com a senha inicial e é obrigado a trocá-la.
+  const login = await call<{ user: PublicUser }>('POST', '/auth/login', { username: 'claudio.sousa', password: '12345678' });
+  expect(login.status).toBe(200);
+  expect(login.data.user).toMatchObject({
+    role: 'admin',
+    mustChangePassword: true,
+    email: 'claudio31magalhaes@gmail.com',
+    phone: '82993415158',
+  });
+  expect(login.setCookie).toMatch(/HttpOnly/);
+  expect(login.setCookie).toMatch(/SameSite=Strict/);
+  expect((await call('GET', '/materials')).status).toBe(403); // bloqueado até trocar a senha
+  const changed = await call<{ user: PublicUser }>('POST', '/auth/change-password', {
+    currentPassword: '12345678',
+    newPassword: NEW_ADMIN_PASSWORD,
+  });
+  expect(changed.status).toBe(200);
+  expect(changed.data.user.mustChangePassword).toBe(false);
 }, 60_000);
 
 afterAll(async () => {
@@ -67,7 +124,7 @@ afterAll(async () => {
 
 describe('API SIGMOL + PostgreSQL', () => {
   it('responde o health check', async () => {
-    const { status, data } = await call<{ ok: boolean; resetEnabled: boolean }>('GET', '/health');
+    const { status, data } = await browser()<{ ok: boolean; resetEnabled: boolean }>('GET', '/health');
     expect(status).toBe(200);
     expect(data).toMatchObject({ ok: true, resetEnabled: true });
   });
@@ -179,5 +236,140 @@ describe('API SIGMOL + PostgreSQL', () => {
 
   it('devolve 404 para rota inexistente', async () => {
     expect((await call('GET', '/nada')).status).toBe(404);
+  });
+});
+
+describe('Acesso e segurança', () => {
+  it('sem login, a API recusa com 401', async () => {
+    const anon = browser();
+    expect((await anon('GET', '/materials')).status).toBe(401);
+    expect((await anon('GET', '/quotes')).status).toBe(401);
+    expect((await anon('GET', '/events')).status).toBe(401);
+    expect((await anon('POST', '/admin/reset')).status).toBe(401);
+  });
+
+  it('recusa requisição sem o cabeçalho anti-CSRF ou de outra origem', async () => {
+    expect((await call('POST', '/materials', { name: 'X' }, {})).status).toBe(403);
+    const forged = await call('POST', '/materials', { name: 'X' }, {
+      'X-Sigmol-Requisicao': '1',
+      Origin: 'https://site-malicioso.com',
+    });
+    expect(forged.status).toBe(403);
+  });
+
+  it('senha errada não entra e a mensagem não revela se o usuário existe', async () => {
+    const anon = browser();
+    const wrong = await anon<{ error: string }>('POST', '/auth/login', { username: 'claudio.sousa', password: 'errada123' });
+    const ghost = await anon<{ error: string }>('POST', '/auth/login', { username: 'fulano.nao.existe', password: 'errada123' });
+    expect(wrong.status).toBe(401);
+    expect(ghost.status).toBe(401);
+    expect(wrong.data.error).toBe(ghost.data.error);
+  });
+
+  it('bloqueia a conta após 5 senhas erradas', async () => {
+    const anon = browser();
+    for (let i = 0; i < 4; i++) {
+      expect((await anon('POST', '/auth/login', { username: 'vanessa.lima', password: `chute${i}abc` })).status).toBe(401);
+    }
+    expect((await anon('POST', '/auth/login', { username: 'vanessa.lima', password: 'chute5abc' })).status).toBe(423);
+    // Mesmo com a senha certa, continua bloqueada.
+    expect((await anon('POST', '/auth/login', { username: 'vanessa.lima', password: '12345678' })).status).toBe(423);
+
+    const users = (await call<PublicUser[]>('GET', '/admin/users')).data;
+    const vanessa = users.find((u) => u.username === 'vanessa.lima')!;
+    expect(vanessa.lockedUntil).not.toBeNull();
+    expect((await call('POST', `/admin/users/${vanessa.id}/unlock`)).status).toBe(200);
+    expect((await anon('POST', '/auth/login', { username: 'vanessa.lima', password: '12345678' })).status).toBe(200);
+  });
+
+  it('usuário padrão troca a senha no 1º acesso (com contato) e não acessa a administração', async () => {
+    const talles = browser();
+    expect((await talles('POST', '/auth/login', { username: 'talles.tavares', password: '12345678' })).status).toBe(200);
+    const change = (body: Record<string, unknown>) =>
+      talles<{ error?: string; user?: PublicUser }>('POST', '/auth/change-password', { currentPassword: '12345678', ...body });
+    expect((await change({ newPassword: '1234567', phone: '82999998888' })).status).toBe(400); // curta
+    expect((await change({ newPassword: 'somenteletras', phone: '82999998888' })).status).toBe(400); // sem número
+    expect((await change({ newPassword: 'talles2026x', phone: '82999998888' })).status).toBe(400); // contém o nome
+    expect((await change({ newPassword: 'Acrilico2026' })).status).toBe(400); // sem contato de recuperação
+    expect((await change({ newPassword: 'Acrilico2026', phone: '123' })).status).toBe(400); // celular inválido
+    const ok = await change({ newPassword: 'Acrilico2026', phone: '(82) 9 9999-8888' });
+    expect(ok.status).toBe(200);
+    expect(ok.data.user).toMatchObject({ mustChangePassword: false, phone: '82999998888', role: 'padrao' });
+
+    expect((await talles('GET', '/materials')).status).toBe(200);
+    expect((await talles('GET', '/admin/users')).status).toBe(403);
+    expect((await talles('GET', '/admin/audit')).status).toBe(403);
+    expect((await talles('POST', '/admin/reset')).status).toBe(403);
+  });
+
+  it('administrador cria usuário, promove a administrador e não pode se rebaixar', async () => {
+    const created = await call<PublicUser>('POST', '/admin/users', {
+      username: 'novo.usuario',
+      fullName: 'Novo Usuário',
+      role: 'padrao',
+      temporaryPassword: 'Temporaria1',
+    });
+    expect(created.status).toBe(201);
+    expect(created.data.mustChangePassword).toBe(true);
+    const dup = await call('POST', '/admin/users', { username: 'novo.usuario', fullName: 'X', temporaryPassword: 'Temporaria1' });
+    expect(dup.status).toBe(409);
+
+    const promoted = await call<PublicUser>('PATCH', `/admin/users/${created.data.id}`, { role: 'admin' });
+    expect(promoted.data.role).toBe('admin');
+
+    const me = (await call<{ user: PublicUser }>('GET', '/auth/me')).data.user;
+    expect((await call('PATCH', `/admin/users/${me.id}`, { role: 'padrao' })).status).toBe(400);
+    expect((await call('PATCH', `/admin/users/${me.id}`, { active: false })).status).toBe(400);
+  });
+
+  it('recupera a senha com código de 6 dígitos (uso único)', async () => {
+    const anon = browser();
+    sentCodes.length = 0;
+    const ghost = await anon<{ message: string }>('POST', '/auth/recovery/request', { username: 'nao.existe', channel: 'email' });
+    const real = await anon<{ message: string }>('POST', '/auth/recovery/request', {
+      username: 'claudio.sousa',
+      channel: 'whatsapp',
+    });
+    expect(ghost.status).toBe(200);
+    expect(real.data.message).toBe(ghost.data.message); // não revela quem existe
+    expect(sentCodes).toHaveLength(1);
+    expect(sentCodes[0]).toMatchObject({ channel: 'whatsapp', to: '82993415158' });
+
+    const code = sentCodes[0].code;
+    const wrongCode = code === '000000' ? '111111' : '000000';
+    const confirm = (c: string, newPassword: string) =>
+      anon('POST', '/auth/recovery/confirm', { username: 'claudio.sousa', code: c, newPassword });
+    expect((await confirm(wrongCode, 'Recuperada2026')).status).toBe(400);
+    expect((await confirm(code, 'Recuperada2026')).status).toBe(200);
+    expect((await confirm(code, 'OutraSenha2026')).status).toBe(400); // uso único
+
+    // A recuperação encerra as sessões abertas da conta.
+    expect((await call('GET', '/materials')).status).toBe(401);
+    expect((await call('POST', '/auth/login', { username: 'claudio.sousa', password: 'Recuperada2026' })).status).toBe(200);
+  });
+
+  it('registra tudo na auditoria, que não pode ser apagada nem alterada', async () => {
+    const entries = (await call<AuditEntry[]>('GET', '/admin/audit?limit=500')).data;
+    const actions = new Set(entries.map((e) => e.action));
+    for (const a of [
+      'auth.login',
+      'auth.login_falhou',
+      'auth.senha_alterada',
+      'material.criado',
+      'orcamento.status_alterado',
+      'usuario.criado',
+      'usuario.desbloqueado',
+      'auth.recuperacao_concluida',
+      'sistema.reset',
+      'acesso.negado',
+    ]) {
+      expect(actions, a).toContain(a);
+    }
+    const { rows } = await pool.query<{ tgname: string }>(
+      "SELECT tgname FROM pg_trigger WHERE tgrelid = 'audit_log'::regclass AND NOT tgisinternal ORDER BY tgname",
+    );
+    expect(rows.map((r) => r.tgname)).toEqual(['audit_log_no_truncate', 'audit_log_no_update']);
+    // Por último: o PGlite derruba a conexão depois de um erro.
+    await expect(pool.query('DELETE FROM audit_log')).rejects.toThrow(/somente-inclusão/);
   });
 });
