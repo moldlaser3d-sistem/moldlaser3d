@@ -9,3 +9,4 @@ dist-server
 logs
 backups
 credenciais-*.txt
+sigmol-servidor.cmd
