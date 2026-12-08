@@ -8,6 +8,8 @@ export interface QuoteMessageData {
   code?: string | null;
   clientName: string;
   projectName: string;
+  /** Caixa/cesta: descrição com as medidas (ex.: "Caixa 20 × 10 × 15 cm com tampa"). */
+  productSummary?: string;
   quantity: number;
   layers: Array<{ materialName: string; widthCm: number; heightCm: number }>;
   unitPrice: number;
@@ -24,7 +26,10 @@ export function buildQuoteMessage(data: QuoteMessageData): string {
   const greeting = firstName ? `Olá, ${firstName}! Tudo bem? 😊` : 'Olá! Tudo bem? 😊';
   const title = data.code ? `📄 *Orçamento ${data.code}*` : '📄 *Orçamento*';
 
-  const materials = data.layers.map((l) => `   • ${l.materialName} — ${cm(l.widthCm)} × ${cm(l.heightCm)} cm`);
+  // Caixa/cesta: as camadas são peças internas de corte; ao cliente vai só o material.
+  const materials = data.productSummary
+    ? [...new Set(data.layers.map((l) => l.materialName))].map((name) => `   • ${name}`)
+    : data.layers.map((l) => `   • ${l.materialName} — ${cm(l.widthCm)} × ${cm(l.heightCm)} cm`);
 
   const lines = [
     greeting,
@@ -33,6 +38,7 @@ export function buildQuoteMessage(data: QuoteMessageData): string {
     '',
     title,
     data.projectName ? `📌 Projeto: ${data.projectName}` : null,
+    data.productSummary ? `📦 ${data.productSummary}` : null,
     materials.length > 1 ? '🧩 Materiais:' : '🧩 Material:',
     ...materials,
     `🔢 Quantidade: ${data.quantity} ${data.quantity === 1 ? 'unidade' : 'unidades'}`,

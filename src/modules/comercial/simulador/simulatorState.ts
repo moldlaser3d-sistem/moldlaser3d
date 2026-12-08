@@ -3,7 +3,8 @@
  * O formulário é apenas uma "casca" de UI: tudo vira `PricingInput` antes do cálculo.
  */
 import type { ParsedJob } from '@/domain/integration/jobPayload';
-import type { Material, Point2D, PricingInput, Quote, SystemSettings } from '@/domain/types';
+import { defaultBasket, defaultBox, shapeLayers } from '@/domain/shapes';
+import type { BasketSpec, BoxSpec, Material, Point2D, PricingInput, Quote, SystemSettings } from '@/domain/types';
 import { createId } from '@/shared/lib/id';
 import { maskPhone } from '@/shared/lib/masks';
 
@@ -17,6 +18,9 @@ export interface SimulatorLayer {
   label?: string;
 }
 
+/** Aba de dados técnicos: camadas livres, caixa ou cesta. */
+export type JobMode = 'camadas' | 'caixa' | 'cesta';
+
 export interface SimulatorForm {
   clientName: string;
   /** Telefone com máscara (XX) XXXXX-XXXX. */
@@ -24,7 +28,10 @@ export interface SimulatorForm {
   projectName: string;
   notes: string;
   quantity: number;
+  mode: JobMode;
   layers: SimulatorLayer[];
+  box: BoxSpec;
+  basket: BasketSpec;
   cutMinutes: number;
   cutSeconds: number;
   finishingMinutesPerPiece: number;
@@ -54,13 +61,17 @@ export function createLayer(materialId: string, widthCm = 10, heightCm = 10): Si
 
 export function createDefaultForm(settings: SystemSettings, materials: Material[]): SimulatorForm {
   const firstMaterial = materials.find((m) => m.active) ?? materials[0];
+  const firstId = firstMaterial?.id ?? '';
   return {
     clientName: '',
     clientPhone: '',
     projectName: '',
     notes: '',
     quantity: 10,
-    layers: [createLayer(firstMaterial?.id ?? '', 10, 10)],
+    mode: 'camadas',
+    layers: [createLayer(firstId, 10, 10)],
+    box: defaultBox(firstId),
+    basket: defaultBasket(firstId),
     cutMinutes: 2,
     cutSeconds: 0,
     finishingMinutesPerPiece: 1,
@@ -82,10 +93,17 @@ export function createEmptyDraft(form: SimulatorForm): SimulatorDraft {
   };
 }
 
-export function toPricingInput(form: SimulatorForm): PricingInput {
+/**
+ * Formulário → payload do motor. Em caixa/cesta as camadas são as peças geradas
+ * pelas medidas, e as medidas vão junto (`shape`) para reabrir o orçamento.
+ */
+export function toPricingInput(form: SimulatorForm, materials: ReadonlyArray<Material> = []): PricingInput {
+  const shape = form.mode === 'caixa' ? form.box : form.mode === 'cesta' ? form.basket : undefined;
   return {
     quantity: form.quantity,
-    layers: form.layers.map(({ materialId, widthCm, heightCm, areaCm2, outline, label }) => ({
+    layers: shape
+      ? shapeLayers(shape, materials)
+      : form.layers.map(({ materialId, widthCm, heightCm, areaCm2, outline, label }) => ({
       materialId,
       widthCm,
       heightCm,
@@ -99,6 +117,7 @@ export function toPricingInput(form: SimulatorForm): PricingInput {
     extraCosts: form.extraCosts,
     discountPercent: form.discountPercent,
     applyMinimumOrder: form.applyMinimumOrder,
+    ...(shape ? { shape } : {}),
   };
 }
 
@@ -113,7 +132,13 @@ function formFromInput(
     projectName: meta.projectName,
     notes: meta.notes,
     quantity: input.quantity,
-    layers: input.layers.map((l) => ({ uid: createId(), ...l })),
+    mode: input.shape?.kind ?? 'camadas',
+    // Em caixa/cesta as camadas salvas são peças; a aba Camadas recomeça com uma camada simples.
+    layers: input.shape
+      ? [createLayer(input.shape.materialId, 10, 10)]
+      : input.layers.map((l) => ({ uid: createId(), ...l })),
+    box: input.shape?.kind === 'caixa' ? input.shape : defaultBox(input.layers[0]?.materialId ?? ''),
+    basket: input.shape?.kind === 'cesta' ? input.shape : defaultBasket(input.layers[0]?.materialId ?? ''),
     cutMinutes: Math.floor(seconds / 60),
     cutSeconds: seconds % 60,
     finishingMinutesPerPiece: input.finishingMinutesPerPiece,
@@ -154,4 +179,25 @@ export function draftFromParsedJob(job: ParsedJob): SimulatorDraft {
 /** Serialização estável (sem os uids das camadas) para detectar alterações. */
 export function serializeForm(form: SimulatorForm): string {
   return JSON.stringify({ ...form, layers: form.layers.map(({ uid: _uid, ...rest }) => rest) });
+}
+
+/**
+ * Ajusta um rascunho antigo à versão atual: completa os campos novos (aba, caixa,
+ * cesta) e troca ids de compras específicas pelos ids dos modelos de material.
+ * Se o rascunho não tinha alterações pendentes, continua "sem alterações".
+ */
+export function normalizeDraft(draft: SimulatorDraft, mapId: (id: string) => string, fallbackId: string): SimulatorDraft {
+  const old = draft.form as SimulatorForm & Partial<Pick<SimulatorForm, 'mode' | 'box' | 'basket'>>;
+  const box = { ...defaultBox(fallbackId), ...(old.box ?? {}) };
+  const basket = { ...defaultBasket(fallbackId), ...(old.basket ?? {}) };
+  const form: SimulatorForm = {
+    ...old,
+    mode: old.mode ?? 'camadas',
+    layers: old.layers.map((l) => ({ ...l, materialId: mapId(l.materialId) })),
+    box: { ...box, materialId: mapId(box.materialId), lidMaterialId: box.lidMaterialId ? mapId(box.lidMaterialId) : '' },
+    basket: { ...basket, materialId: mapId(basket.materialId) },
+  };
+  if (serializeForm(form) === serializeForm(old)) return draft;
+  const wasClean = draft.savedSnapshot !== null && draft.savedSnapshot === serializeForm(old);
+  return { ...draft, form, savedSnapshot: wasClean ? serializeForm(form) : draft.savedSnapshot };
 }

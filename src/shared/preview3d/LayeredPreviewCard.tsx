@@ -8,7 +8,7 @@ import type { Layer3D, ViewPreset } from './types';
 
 const LayeredPreview3D = lazy(() => import('./LayeredPreview3D'));
 
-class WebGLBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+export class WebGLBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };

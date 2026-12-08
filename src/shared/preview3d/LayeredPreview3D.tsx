@@ -56,7 +56,7 @@ function buildGeometry(layer: Layer3D, thicknessCm: number): THREE.BufferGeometr
   return geometry;
 }
 
-function LayerMaterial({ layer }: { layer: Layer3D }) {
+export function LayerMaterial({ layer }: { layer: Layer3D }) {
   const color = layer.color ?? '#CBD5E1';
   switch (layer.finish) {
     case 'transparente':
@@ -82,7 +82,7 @@ function LayerMaterial({ layer }: { layer: Layer3D }) {
   }
 }
 
-function edgeColorFor(layer: Layer3D): string {
+export function edgeColorFor(layer: Layer3D): string {
   if (layer.finish === 'transparente') return '#0096C7';
   const hex = (layer.color ?? '#CBD5E1').replace('#', '');
   const r = parseInt(hex.slice(0, 2), 16);
@@ -106,7 +106,7 @@ function LayerSolid({ item, thicknessScale }: { item: StackedLayer; thicknessSca
   );
 }
 
-function CameraRig({
+export function CameraRig({
   view,
   distance,
   centerY,

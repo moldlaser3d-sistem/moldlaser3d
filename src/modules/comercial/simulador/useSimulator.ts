@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ParsedJob } from '@/domain/integration/jobPayload';
-import { isSheetMaterial } from '@/domain/defaults';
+import { buildMaterialModels, toModelId } from '@/domain/materialModels';
 import { calculatePricing } from '@/domain/pricingEngine';
 import type { Material, PricingResult, Quote, SystemSettings } from '@/domain/types';
 import { useMaterials, useSettings } from '@/services/database/hooks';
@@ -12,6 +12,7 @@ import {
   draftFromParsedJob,
   draftFromQuote,
   DRAFT_STORAGE_KEY,
+  normalizeDraft,
   serializeForm,
   toPricingInput,
   type SimulatorDraft,
@@ -22,7 +23,7 @@ import {
 export interface SimulatorApi {
   ready: boolean;
   settings: SystemSettings | undefined;
-  /** Todos os materiais (inclui inativos, para orçamentos antigos). */
+  /** Modelos de chapa com custo médio (inclui inativos, para orçamentos antigos). */
   materials: Material[];
   draft: SimulatorDraft | null;
   form: SimulatorForm | null;
@@ -43,18 +44,29 @@ export interface SimulatorApi {
 export function useSimulator(): SimulatorApi {
   const settings = useSettings();
   const materialsQuery = useMaterials({ includeInactive: true });
-  // Só chapas (laser). Filamento 3D é calculado por peso e não entra no corte.
-  const materials = useMemo(() => (materialsQuery ?? []).filter(isSheetMaterial), [materialsQuery]);
-  const ready = Boolean(settings && materialsQuery);
+  // Só chapas (laser), agrupadas por modelo (tipo + cor + espessura) com custo médio.
+  // Filamento 3D é calculado por peso e não entra no corte.
+  const materials = useMemo(() => buildMaterialModels(materialsQuery ?? []), [materialsQuery]);
 
-  const [draft, setDraft] = useState<SimulatorDraft | null>(() => readStorage<SimulatorDraft>(DRAFT_STORAGE_KEY));
+  const [stored, setDraft] = useState<SimulatorDraft | null>(() => readStorage<SimulatorDraft>(DRAFT_STORAGE_KEY));
+
+  // Rascunhos antigos / orçamentos reabertos: completa campos novos e troca a compra pelo modelo.
+  const draft = useMemo(() => {
+    if (!stored || !materialsQuery) return null;
+    const fallbackId = (materials.find((m) => m.active) ?? materials[0])?.id ?? '';
+    return normalizeDraft(stored, (id) => toModelId(id, materialsQuery), fallbackId);
+  }, [stored, materialsQuery, materials]);
+  useEffect(() => {
+    if (draft && draft !== stored) setDraft(draft);
+  }, [draft, stored]);
+  const ready = Boolean(settings && materialsQuery && draft);
 
   // Primeiro acesso: cria um formulário com os padrões configurados.
   useEffect(() => {
-    if (!draft && settings && materialsQuery) {
+    if (!stored && settings && materialsQuery) {
       setDraft(createEmptyDraft(createDefaultForm(settings, materials)));
     }
-  }, [draft, settings, materialsQuery, materials]);
+  }, [stored, settings, materialsQuery, materials]);
 
   useEffect(() => {
     if (draft) writeStorage(DRAFT_STORAGE_KEY, draft);
@@ -64,7 +76,7 @@ export function useSimulator(): SimulatorApi {
 
   const result = useMemo(() => {
     if (!form || !settings) return null;
-    return calculatePricing(toPricingInput(form), {
+    return calculatePricing(toPricingInput(form, materials), {
       materials,
       machine: settings.machine,
       financial: settings.financial,

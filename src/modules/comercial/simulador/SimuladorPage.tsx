@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Calculator, FileBraces, FileDown, Info, Plus, SquarePen } from 'lucide-react';
+import { describeShape } from '@/domain/shapes';
 import type { Quote } from '@/domain/types';
 import { repositories } from '@/services/database';
 import { saveQuote } from '@/services/quotes/quoteService';
@@ -8,6 +9,7 @@ import { buildQuoteMessage, buildWhatsAppUrl, copyToClipboard } from '@/services
 import { formatCurrency } from '@/shared/lib/format';
 import { layersFromPricing } from '@/shared/preview3d/types';
 import { LayeredPreviewCard } from '@/shared/preview3d/LayeredPreviewCard';
+import { ShapePreviewCard } from '@/shared/preview3d/ShapePreviewCard';
 import { Badge } from '@/shared/ui/Badge';
 import { Button } from '@/shared/ui/Button';
 import { LoadingBlock, PageHeader } from '@/shared/ui/PageHeader';
@@ -16,6 +18,7 @@ import { ClientProjectCard, TechnicalDataCard } from './components/InputCards';
 import { JobJsonModal, type JobJsonMode } from './components/JobJsonModal';
 import { DiscountCard, PriceSummaryCard } from './components/PriceSummaryCard';
 import { MarkupComparisonCard, XRayCard } from './components/ResultPanels';
+import { ShapePiecesCard } from './components/ShapeCards';
 import { toPricingInput } from './simulatorState';
 import { useSimulator } from './useSimulator';
 
@@ -55,7 +58,7 @@ export function SimuladorPage() {
 
   const { form, result, settings, materials, draft } = sim;
 
-  const input = useMemo(() => (form ? toPricingInput(form) : null), [form]);
+  const input = useMemo(() => (form ? toPricingInput(form, materials) : null), [form, materials]);
   const previewLayers = useMemo(
     () => (input ? layersFromPricing(input.layers, materials) : []),
     [input, materials],
@@ -67,6 +70,7 @@ export function SimuladorPage() {
       code: draft?.editingCode,
       clientName: form.clientName,
       projectName: form.projectName,
+      productSummary: input?.shape ? describeShape(input.shape) : undefined,
       quantity: result.quantity,
       layers: result.layers.map((l, i) => ({
         materialName: l.materialName,
@@ -78,7 +82,7 @@ export function SimuladorPage() {
       discountPercent: result.pricing.discountPercent,
       validityDays: settings.financial.quoteValidityDays,
     });
-  }, [form, result, settings, draft?.editingCode]);
+  }, [form, input, result, settings, draft?.editingCode]);
 
   if (!sim.ready || !form || !result || !settings || !input || !draft) {
     return <LoadingBlock label="Carregando simulador…" />;
@@ -286,7 +290,14 @@ export function SimuladorPage() {
         </div>
 
         <div className="xl:col-span-7">
-          <LayeredPreviewCard layers={previewLayers} />
+          {input.shape ? (
+            <div className="space-y-6">
+              <ShapePreviewCard shape={input.shape} materials={materials} />
+              <ShapePiecesCard shape={input.shape} materials={materials} result={result} />
+            </div>
+          ) : (
+            <LayeredPreviewCard layers={previewLayers} />
+          )}
         </div>
       </div>
 

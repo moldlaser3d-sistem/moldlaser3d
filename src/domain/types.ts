@@ -133,6 +133,41 @@ export interface PricingLayer {
   label?: string;
 }
 
+/** Caixa (aberta em cima) com tampa opcional que encaixa por fora. Medidas externas em cm. */
+export interface BoxSpec {
+  kind: 'caixa';
+  materialId: string;
+  widthCm: number;
+  heightCm: number;
+  depthCm: number;
+  withLid: boolean;
+  /** Material da tampa; vazio = o mesmo da caixa. */
+  lidMaterialId: string;
+  /** Calcula a medida da tampa a partir da caixa (+ espessura + folga). */
+  lidAuto: boolean;
+  lidWidthCm: number;
+  lidDepthCm: number;
+  /** Altura da aba da tampa (0 = tampa reta, sem aba). */
+  lidRimCm: number;
+  /** Folga de encaixe por lado (mm). */
+  lidClearanceMm: number;
+}
+
+/** Cesta aberta com alça central opcional. Medidas externas em cm. */
+export interface BasketSpec {
+  kind: 'cesta';
+  materialId: string;
+  widthCm: number;
+  heightCm: number;
+  depthCm: number;
+  withHandle: boolean;
+  /** Quanto a alça sobe acima da borda da cesta (cm). */
+  handleHeightCm: number;
+}
+
+/** Peça montada a partir de medidas (as camadas viram a lista de peças para corte). */
+export type ShapeSpec = BoxSpec | BasketSpec;
+
 /**
  * Payload estruturado do motor de cálculo.
  * No futuro virá diretamente do software de desenho/controle (estilo LightBurn).
@@ -154,6 +189,8 @@ export interface PricingInput {
   discountPercent: number;
   /** Se verdadeiro, aplica automaticamente o pedido mínimo. */
   applyMinimumOrder: boolean;
+  /** Quando o job é uma caixa/cesta: as medidas que geraram as camadas (peças). */
+  shape?: ShapeSpec;
 }
 
 export interface PricingContext {

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowUp,
+  Box,
   Clock,
   Cpu,
   FileText,
@@ -10,11 +11,11 @@ import {
   Phone,
   Plus,
   Ruler,
+  ShoppingBasket,
   Trash,
   User,
 } from 'lucide-react';
-import { MATERIAL_TYPE_LABEL } from '@/domain/defaults';
-import type { Material, MaterialType, PricingResult, SystemSettings } from '@/domain/types';
+import type { Material, PricingResult, SystemSettings } from '@/domain/types';
 import { cn, readableTextOn } from '@/shared/lib/cn';
 import {
   formatCostPerCm2,
@@ -27,8 +28,10 @@ import { maskPhone } from '@/shared/lib/masks';
 import { Badge } from '@/shared/ui/Badge';
 import { Button, IconButton } from '@/shared/ui/Button';
 import { Card, CardBody, CardHeader } from '@/shared/ui/Card';
-import { Field, NumberInput, Select, Textarea, TextInput, Toggle } from '@/shared/ui/Form';
-import type { SimulatorForm, SimulatorLayer } from '../simulatorState';
+import { Field, NumberInput, SegmentedControl, Textarea, TextInput, Toggle } from '@/shared/ui/Form';
+import type { JobMode, SimulatorForm, SimulatorLayer } from '../simulatorState';
+import { MaterialSelect } from './MaterialSelect';
+import { BasketForm, BoxForm } from './ShapeCards';
 
 /* ------------------------------------------------------------------ */
 /* 1. Cliente & Projeto                                                */
@@ -96,42 +99,6 @@ export function ClientProjectCard({
 /* ------------------------------------------------------------------ */
 /* 2. Dados técnicos (simulando o output do LightBurn)                  */
 /* ------------------------------------------------------------------ */
-
-function MaterialSelect({
-  value,
-  materials,
-  onChange,
-  id,
-}: {
-  value: string;
-  materials: Material[];
-  onChange: (id: string) => void;
-  id: string;
-}) {
-  const groups = (Object.keys(MATERIAL_TYPE_LABEL) as MaterialType[])
-    .map((type) => ({
-      type,
-      items: materials.filter((m) => m.type === type && (m.active || m.id === value)),
-    }))
-    .filter((g) => g.items.length > 0);
-  const exists = materials.some((m) => m.id === value);
-
-  return (
-    <Select id={id} value={exists ? value : ''} onChange={(e) => onChange(e.target.value)}>
-      {!exists && <option value="">Selecione um material…</option>}
-      {groups.map((g) => (
-        <optgroup key={g.type} label={MATERIAL_TYPE_LABEL[g.type]}>
-          {g.items.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-              {!m.active ? ' (inativo)' : ''}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </Select>
-  );
-}
 
 function LayerRow({
   layer,
@@ -253,34 +220,58 @@ export function TechnicalDataCard({
         actions={<Badge tone="secondary">LightBurn</Badge>}
       />
       <CardBody className="space-y-5">
-        {/* Camadas */}
+        {/* Tipo de peça: camadas livres, caixa ou cesta */}
         <div>
-          <div className="mb-2 flex items-center justify-between">
-            <p className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <Layers size={16} className="text-secondary" /> Camadas & Materiais
-            </p>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <SegmentedControl<JobMode>
+              value={form.mode}
+              onChange={(mode) => onChange({ mode })}
+              size="sm"
+              options={[
+                { value: 'camadas', label: <span className="flex items-center gap-1.5"><Layers size={14} /> Camadas</span> },
+                { value: 'caixa', label: <span className="flex items-center gap-1.5"><Box size={14} /> Caixa</span> },
+                { value: 'cesta', label: <span className="flex items-center gap-1.5"><ShoppingBasket size={14} /> Cesta</span> },
+              ]}
+            />
             <Link to="/operacional/materiais" className="text-xs font-semibold text-ink-muted hover:text-primary">
               Gerenciar chapas
             </Link>
           </div>
-          <div className="space-y-2.5">
-            {form.layers.map((layer, index) => (
-              <LayerRow
-                key={layer.uid}
-                layer={layer}
-                index={index}
-                total={form.layers.length}
-                materials={materials}
-                result={result}
-                onChange={(patch) => onLayerChange(layer.uid, patch)}
-                onRemove={() => onRemoveLayer(layer.uid)}
-                onMove={(direction) => onMoveLayer(layer.uid, direction)}
-              />
-            ))}
-          </div>
-          <Button variant="outline" size="sm" icon={Plus} onClick={onAddLayer} className="mt-2.5">
-            Adicionar camada
-          </Button>
+          <p className="mb-3 text-[11px] text-ink-muted">
+            Os materiais aparecem por modelo (tipo, cor e espessura) com o <strong>custo médio</strong> das chapas compradas.
+          </p>
+          {form.mode === 'caixa' && (
+            <BoxForm box={form.box} materials={materials} onChange={(patch) => onChange({ box: { ...form.box, ...patch } })} />
+          )}
+          {form.mode === 'cesta' && (
+            <BasketForm
+              basket={form.basket}
+              materials={materials}
+              onChange={(patch) => onChange({ basket: { ...form.basket, ...patch } })}
+            />
+          )}
+          {form.mode === 'camadas' && (
+            <>
+              <div className="space-y-2.5">
+                {form.layers.map((layer, index) => (
+                  <LayerRow
+                    key={layer.uid}
+                    layer={layer}
+                    index={index}
+                    total={form.layers.length}
+                    materials={materials}
+                    result={result}
+                    onChange={(patch) => onLayerChange(layer.uid, patch)}
+                    onRemove={() => onRemoveLayer(layer.uid)}
+                    onMove={(direction) => onMoveLayer(layer.uid, direction)}
+                  />
+                ))}
+              </div>
+              <Button variant="outline" size="sm" icon={Plus} onClick={onAddLayer} className="mt-2.5">
+                Adicionar camada
+              </Button>
+            </>
+          )}
         </div>
 
         {/* Lote e tempos */}
