@@ -174,4 +174,48 @@ export const MIGRATIONS: Migration[] = [
         FOR EACH STATEMENT EXECUTE FUNCTION sigmol_audit_append_only();
     `,
   },
+  {
+    version: 3,
+    name: 'materiais_quantidade_filamento_cor',
+    sql: /* sql */ `
+      -- Quantidade em estoque do mesmo modelo, peso (filamento 3D) e nome da cor.
+      ALTER TABLE materials
+        ADD COLUMN quantity    integer NOT NULL DEFAULT 1 CHECK (quantity >= 0),
+        ADD COLUMN weight_g    numeric(10,2) NOT NULL DEFAULT 0 CHECK (weight_g >= 0),
+        ADD COLUMN color_name  text NOT NULL DEFAULT '';
+
+      -- Novo tipo: filamento para impressora 3D (calculado por peso).
+      ALTER TABLE materials DROP CONSTRAINT IF EXISTS materials_type_check;
+      ALTER TABLE materials ADD CONSTRAINT materials_type_check
+        CHECK (type IN ('acrilico', 'mdf', 'outros', 'filamento'));
+
+      -- Preenche o nome da cor dos materiais já cadastrados: primeiro pelo nome, depois pela cor.
+      UPDATE materials SET color_name = CASE
+          WHEN sigmol_normalize(name) LIKE '%dourad%' AND finish = 'espelhado' THEN 'Dourado espelhado'
+          WHEN sigmol_normalize(name) LIKE '%dourad%' THEN 'Dourado fosco'
+          WHEN sigmol_normalize(name) LIKE '%prata%'  THEN 'Prata espelhado'
+          WHEN sigmol_normalize(name) LIKE '%rose%'   THEN 'Rosé gold espelhado'
+          WHEN sigmol_normalize(name) LIKE '%cristal%' OR sigmol_normalize(name) LIKE '%transparente%' THEN 'Cristal'
+          WHEN sigmol_normalize(name) LIKE '%leitoso%' THEN 'Branco leitoso'
+          WHEN sigmol_normalize(name) LIKE '%branco%' THEN 'Branco'
+          WHEN sigmol_normalize(name) LIKE '%preto%'  THEN 'Preto'
+          WHEN sigmol_normalize(name) LIKE '%fume%'   THEN 'Fumê'
+          WHEN sigmol_normalize(name) LIKE '%cru%'    THEN 'Cru'
+          WHEN upper(color) = '#BFE9F5' THEN 'Cristal'
+          WHEN upper(color) = '#111827' THEN 'Preto'
+          WHEN upper(color) IN ('#F8FAFC', '#FFFFFF') THEN 'Branco'
+          WHEN upper(color) = '#F1F5F9' THEN 'Branco leitoso'
+          WHEN upper(color) = '#E60067' THEN 'Pink'
+          WHEN upper(color) = '#F77F00' THEN 'Laranja'
+          WHEN upper(color) = '#FACC15' THEN 'Amarelo'
+          WHEN upper(color) = '#22C55E' THEN 'Verde'
+          WHEN upper(color) = '#D4AF37' THEN 'Dourado espelhado'
+          WHEN upper(color) = '#C0C0C0' THEN 'Prata espelhado'
+          WHEN upper(color) = '#B9875A' THEN 'Cru'
+          WHEN upper(color) = '#7C3AED' THEN 'Roxo'
+          ELSE ''
+        END
+      WHERE color_name = '';
+    `,
+  },
 ];

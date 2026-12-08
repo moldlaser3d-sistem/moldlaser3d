@@ -63,7 +63,7 @@ beforeAll(async () => {
   await socket.start();
   pool = createPool(`postgres://postgres:postgres@127.0.0.1:${port}/postgres?sslmode=disable`, 1);
 
-  expect(await runMigrations(pool)).toEqual([1, 2]);
+  expect(await runMigrations(pool)).toEqual([1, 2, 3]);
   expect(await runMigrations(pool)).toEqual([]); // idempotente
   expect(await seedIfEmpty(pool, { exampleQuotes: true })).toBe(true);
   expect(await seedIfEmpty(pool, { exampleQuotes: true })).toBe(false); // só na 1ª vez
@@ -161,6 +161,38 @@ describe('API SIGMOL + PostgreSQL', () => {
 
     expect((await call('DELETE', `/materials/${id}`)).status).toBe(204);
     expect((await call('GET', `/materials/${id}`)).status).toBe(404);
+  });
+
+  it('cadastra filamento por peso e guarda quantidade e nome da cor', async () => {
+    const created = await call<Material>('POST', '/materials', {
+      name: 'PLA Preto 1kg',
+      type: 'filamento',
+      thicknessMm: 0,
+      sheetWidthCm: 0,
+      sheetHeightCm: 0,
+      sheetPrice: 109.9,
+      quantity: 4,
+      weightG: 1000,
+      color: '#111827',
+      colorName: 'Preto',
+      finish: 'solido',
+      active: true,
+    });
+    expect(created.status).toBe(201);
+    expect(created.data).toMatchObject({ type: 'filamento', quantity: 4, weightG: 1000, colorName: 'Preto' });
+
+    const updated = await call<Material>('PATCH', `/materials/${created.data.id}`, { quantity: 2 });
+    expect(updated.data.quantity).toBe(2);
+
+    // Chapas antigas (sem os campos novos) recebem os padrões.
+    const legacy = await call<Material>('POST', '/materials', {
+      name: 'MDF Cru 6mm', type: 'mdf', thicknessMm: 6, sheetWidthCm: 90, sheetHeightCm: 60,
+      sheetPrice: 25, color: '#B9875A', finish: 'madeira', active: true,
+    });
+    expect(legacy.data).toMatchObject({ quantity: 1, weightG: 0, colorName: '' });
+
+    await call('DELETE', `/materials/${created.data.id}`);
+    await call('DELETE', `/materials/${legacy.data.id}`);
   });
 
   it('rejeita material inválido com 400', async () => {

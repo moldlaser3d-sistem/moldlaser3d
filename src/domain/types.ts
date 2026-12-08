@@ -10,7 +10,8 @@
 /* Matéria-prima                                                       */
 /* ------------------------------------------------------------------ */
 
-export type MaterialType = 'acrilico' | 'mdf' | 'outros';
+/** `filamento` = rolo de filamento para impressora 3D, calculado por peso (não por área). */
+export type MaterialType = 'acrilico' | 'mdf' | 'outros' | 'filamento';
 
 /** Acabamento visual usado pela pré-visualização 3D. */
 export type MaterialFinish = 'transparente' | 'solido' | 'espelhado' | 'madeira';
@@ -22,10 +23,16 @@ export interface Material {
   thicknessMm: number;
   sheetWidthCm: number;
   sheetHeightCm: number;
-  /** Preço pago na chapa inteira (R$). */
+  /** Preço pago na chapa inteira (R$) — no rolo inteiro, para filamento. Valor de UMA unidade. */
   sheetPrice: number;
+  /** Quantidade em estoque deste mesmo modelo (chapas ou rolos). */
+  quantity: number;
+  /** Peso do rolo de filamento em gramas (0 para chapas). */
+  weightG: number;
   /** Cor aproximada (hex) usada na pré-visualização 3D. */
   color: string;
+  /** Nome da cor (ex.: "Dourado espelhado"), usado no custo médio por cor. */
+  colorName: string;
   finish: MaterialFinish;
   active: boolean;
   createdAt: string;

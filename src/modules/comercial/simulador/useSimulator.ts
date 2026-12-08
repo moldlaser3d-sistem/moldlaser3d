@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ParsedJob } from '@/domain/integration/jobPayload';
+import { isSheetMaterial } from '@/domain/defaults';
 import { calculatePricing } from '@/domain/pricingEngine';
 import type { Material, PricingResult, Quote, SystemSettings } from '@/domain/types';
 import { useMaterials, useSettings } from '@/services/database/hooks';
@@ -42,7 +43,8 @@ export interface SimulatorApi {
 export function useSimulator(): SimulatorApi {
   const settings = useSettings();
   const materialsQuery = useMaterials({ includeInactive: true });
-  const materials = useMemo(() => materialsQuery ?? [], [materialsQuery]);
+  // Só chapas (laser). Filamento 3D é calculado por peso e não entra no corte.
+  const materials = useMemo(() => (materialsQuery ?? []).filter(isSheetMaterial), [materialsQuery]);
   const ready = Boolean(settings && materialsQuery);
 
   const [draft, setDraft] = useState<SimulatorDraft | null>(() => readStorage<SimulatorDraft>(DRAFT_STORAGE_KEY));
@@ -50,9 +52,9 @@ export function useSimulator(): SimulatorApi {
   // Primeiro acesso: cria um formulário com os padrões configurados.
   useEffect(() => {
     if (!draft && settings && materialsQuery) {
-      setDraft(createEmptyDraft(createDefaultForm(settings, materialsQuery)));
+      setDraft(createEmptyDraft(createDefaultForm(settings, materials)));
     }
-  }, [draft, settings, materialsQuery]);
+  }, [draft, settings, materialsQuery, materials]);
 
   useEffect(() => {
     if (draft) writeStorage(DRAFT_STORAGE_KEY, draft);

@@ -41,6 +41,9 @@ interface MaterialRow {
   sheet_width_cm: number;
   sheet_height_cm: number;
   sheet_price: number;
+  quantity: number;
+  weight_g: number;
+  color_name: string;
   color: string;
   finish: Material['finish'];
   active: boolean;
@@ -56,6 +59,9 @@ const toMaterial = (r: MaterialRow): Material => ({
   sheetWidthCm: r.sheet_width_cm,
   sheetHeightCm: r.sheet_height_cm,
   sheetPrice: r.sheet_price,
+  quantity: r.quantity,
+  weightG: r.weight_g,
+  colorName: r.color_name,
   color: r.color,
   finish: r.finish,
   active: r.active,
@@ -70,6 +76,9 @@ const MATERIAL_COLUMNS: Record<keyof MaterialInput, string> = {
   sheetWidthCm: 'sheet_width_cm',
   sheetHeightCm: 'sheet_height_cm',
   sheetPrice: 'sheet_price',
+  quantity: 'quantity',
+  weightG: 'weight_g',
+  colorName: 'color_name',
   color: 'color',
   finish: 'finish',
   active: 'active',
@@ -78,8 +87,8 @@ const MATERIAL_COLUMNS: Record<keyof MaterialInput, string> = {
 async function insertMaterial(db: Queryable, m: Material): Promise<Material> {
   const { rows } = await db.query<MaterialRow>(
     `INSERT INTO materials (id, name, type, thickness_mm, sheet_width_cm, sheet_height_cm, sheet_price,
-                            color, finish, active, created_at, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+                            quantity, weight_g, color, color_name, finish, active, created_at, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
     [
       m.id,
       m.name,
@@ -88,7 +97,10 @@ async function insertMaterial(db: Queryable, m: Material): Promise<Material> {
       m.sheetWidthCm,
       m.sheetHeightCm,
       m.sheetPrice,
+      m.quantity ?? 1,
+      m.weightG ?? 0,
       m.color,
+      m.colorName ?? '',
       m.finish,
       m.active,
       m.createdAt,
